@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Ricochet Robots</title>
+    <link rel="stylesheet" href="style.css" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230b0e14'/><rect x='24' y='24' width='52' height='52' rx='14' fill='%23e5484d'/><circle cx='40' cy='48' r='6' fill='%230b0e14'/><circle cx='60' cy='48' r='6' fill='%230b0e14'/></svg>"
+    />
+  </head>
+  <body>
+    <!-- Startbildschirm -->
+    <div id="entry" class="entry">
+      <div class="entry-card">
+        <div class="entry-head">
+          <h1>Ricochet Robots</h1>
+          <select id="langSelEntry" class="theme-select" data-i18n-title="language"></select>
+        </div>
+        <p class="tagline" data-i18n="tagline"></p>
+        <label>
+          <span data-i18n="yourName"></span>
+          <input id="nameInput" maxlength="20" data-i18n-ph="namePlaceholder" autocomplete="off" />
+        </label>
+        <div class="entry-actions">
+          <button id="createBtn" class="primary" data-i18n="createRoom"></button>
+          <div class="or" data-i18n="or"></div>
+          <div class="join-row">
+            <input id="codeInput" maxlength="4" data-i18n-ph="codePlaceholder" autocomplete="off" spellcheck="false" />
+            <button id="joinBtn" data-i18n="joinRoom"></button>
+          </div>
+        </div>
+        <p id="entryError" class="entry-error"></p>
+        <details class="rules">
+          <summary data-i18n="rulesSummary"></summary>
+          <ul>
+            <li data-i18n="rule1"></li>
+            <li data-i18n="rule2"></li>
+            <li data-i18n="rule3"></li>
+            <li data-i18n="rule4"></li>
+            <li data-i18n="rule5"></li>
+          </ul>
+        </details>
+      </div>
+    </div>
+
+    <!-- Spiel -->
+    <div id="game" class="game hidden">
+      <div class="board-pane">
+        <div class="board-wrap">
+          <canvas id="board"></canvas>
+          <div id="overlay" class="overlay hidden"></div>
+        </div>
+        <div id="touchPad" class="touchpad">
+          <button data-dir="0" aria-label="up">↑</button>
+          <button data-dir="3" aria-label="left">←</button>
+          <button data-dir="2" aria-label="down">↓</button>
+          <button data-dir="1" aria-label="right">→</button>
+        </div>
+      </div>
+
+      <aside class="side">
+        <header class="side-head">
+          <div>
+            <div class="room-label" data-i18n="room"></div>
+            <div class="room-code" id="roomCode">----</div>
+          </div>
+          <div class="head-actions">
+            <select id="langSel" class="theme-select" data-i18n-title="language"></select>
+            <select id="themeSel" class="theme-select" data-i18n-title="appearance"></select>
+            <button id="copyLink" class="ghost small" data-i18n="copyLink"></button>
+          </div>
+        </header>
+
+        <section id="phaseBox" class="phase-box">
+          <div class="phase-line">
+            <span id="phaseText"></span>
+            <span id="timer" class="timer"></span>
+          </div>
+          <div id="phaseSub" class="phase-sub"></div>
+          <div id="boardInfo" class="phase-sub"></div>
+          <div id="timerBar" class="timer-bar"><div></div></div>
+          <div id="targetBox" class="target-box hidden">
+            <canvas id="targetChip" width="112" height="112"></canvas>
+            <div>
+              <div id="targetTitle" class="target-title"></div>
+              <div id="targetHint" class="target-hint"></div>
+            </div>
+          </div>
+        </section>
+
+        <section id="actionBox" class="action-box"></section>
+
+        <section class="players">
+          <h2 data-i18n="players"></h2>
+          <ul id="playerList"></ul>
+        </section>
+
+        <section class="log-box">
+          <h2 data-i18n="history"></h2>
+          <div id="log" class="log"></div>
+        </section>
+
+        <section class="chat-box">
+          <div id="chat" class="chat"></div>
+          <form id="chatForm">
+            <input id="chatInput" maxlength="200" data-i18n-ph="chatPlaceholder" autocomplete="off" />
+          </form>
+        </section>
+      </aside>
+    </div>
+
+    <script src="app.js" type="module"></script>
+  </body>
+</html>

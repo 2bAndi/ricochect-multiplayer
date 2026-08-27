@@ -1,0 +1,17 @@
+{
+  "name": "ricochet-robots-online",
+  "version": "1.0.0",
+  "description": "Online-Mehrspielerversion von Ricochet Robots mit Optimal-Solver",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/i18n-test.js && node test/board-test.js && node test/test.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

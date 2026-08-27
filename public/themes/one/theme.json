@@ -1,0 +1,57 @@
+{
+  "name": "Steam",
+
+  "chromaKey": "#ff00ff",
+  "chromaTolerance": 90,
+
+  "palette": {
+    "bg": "#f1eee2",
+    "grid": "#dbd5c3",
+    "wall": "#33302a",
+    "center": "#22242b",
+    "ring": "#22242b",
+    "shadow": "rgba(60,50,30,0.30)",
+    "robotEdge": "rgba(30,25,18,0.55)",
+    "visor": "rgba(30,26,20,0.78)",
+    "target": {
+      "red": "#c62d2d",
+      "green": "#2b7d40",
+      "blue": "#1462bd",
+      "yellow": "#e0940f",
+      "silver": "#8f949f"
+    },
+    "robot": {
+      "red": "#d93636",
+      "green": "#2f8c48",
+      "blue": "#1a72d6",
+      "yellow": "#efa61c",
+      "silver": "#9ba0ab"
+    }
+  },
+
+  "assets": {
+    "board": "board.png",
+    "wall": "wall.png",
+    "robots": {
+      "red": "robo-red.png",
+      "green": "robo-green.png",
+      "blue": "robo-blue.png",
+      "yellow": "robo-yellow.png",
+      "silver": "robo-black.png"
+    },
+    "symbols": {
+      "circle": "circle.png",
+      "triangle": "triangle.png",
+      "square": "square.png",
+      "hexagon": "hexagon.png",
+      "vortex": "vortex.png"
+    }
+  },
+
+  "options": {
+    "drawGrid": true,
+    "symbolTint": true,
+    "robotTint": false,
+    "robotShadow": true
+  }
+}

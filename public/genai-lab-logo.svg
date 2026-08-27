@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  GenAI Innovation Lab — nachgebaut für das Mittelstück des Spielbretts.
+
+  Farben:
+    #003754  Danske-Bank-Navy, exakt aus der offiziellen Logodatei ausgelesen
+    #1c1b26  dunkler Block der Marke
+    #efece4  heller Block der Marke
+    #ffffff  Rahmen und Schrift
+
+  Die Marke ist nach einer Aufnahme des Roll-ups rekonstruiert. Für alles
+  Offizielle bitte die Originaldatei aus dem Markenportal verwenden.
+
+  Für eine freigestellte Fassung einfach das erste <rect> löschen.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400" role="img"
+     aria-label="GenAI Innovation Lab">
+  <rect width="400" height="400" rx="24" fill="#003754" />
+
+  <!-- Marke: Rahmen mit dunklem und hellem Block -->
+  <g transform="translate(40 91)">
+    <rect x="0" y="0" width="138.9" height="59" fill="#1c1b26" />
+    <rect x="138.9" y="0" width="85.1" height="59" fill="#efece4" />
+    <rect x="3" y="3" width="218" height="53" fill="none" stroke="#ffffff" stroke-width="6" />
+  </g>
+
+  <g fill="#ffffff"
+     font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+    <text x="40" y="226" font-size="66" font-weight="400">GenAI</text>
+    <text x="40" y="305" font-size="62" font-weight="700" textLength="320"
+          lengthAdjust="spacingAndGlyphs">Innovation Lab</text>
+  </g>
+</svg>
