@@ -38,6 +38,10 @@ export function aiConfig() {
     baseUrl: process.env.AI_BASE_URL || f.baseUrl || '',
     apiKey: process.env.AI_API_KEY || process.env.ANTHROPIC_API_KEY || f.apiKey || '',
     maxTokens: Number(process.env.AI_MAX_TOKENS || f.maxTokens || 1024),
+    // Nicht jeder OpenAI-kompatible Dienst hängt unter /v1. Google etwa bietet
+    // seine Kompatibilitätsschicht unter /v1beta/openai an. Ein überschreibbarer
+    // Pfad kostet eine Zeile und erspart eine Sonderbehandlung je Anbieter.
+    chatPath: process.env.AI_CHAT_PATH || f.chatPath || '/v1/chat/completions',
   };
 
   if (cfg.provider === 'anthropic') {
@@ -122,7 +126,7 @@ export async function askVision({ prompt, images, maxTokens }) {
   ];
   const headers = { 'content-type': 'application/json' };
   if (cfg.apiKey) headers.authorization = `Bearer ${cfg.apiKey}`;
-  const res = await fetch(`${cfg.baseUrl.replace(/\/$/, '')}/v1/chat/completions`, {
+  const res = await fetch(`${cfg.baseUrl.replace(/\/$/, '')}${cfg.chatPath}`, {
     method: 'POST',
     headers,
     body: JSON.stringify({

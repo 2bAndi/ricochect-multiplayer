@@ -187,11 +187,65 @@ gleichmäßiger er ist, desto weniger fällt die Wiederholung auf.
 
 ---
 
+## Plastische Designs
+
+Mit `"relief"` in den Optionen werden die Mauern zu Körpern: Deckfläche, zwei
+sichtbare Seitenflächen, Schlagschatten, dazu gefaste Bodenplatten und
+Spielsteine mit Höhe. Bilder braucht es dafür keine — `relief-sandstein/` und
+`relief-schiefer/` bestehen nur aus einer `theme.json`.
+
+```jsonc
+"options": {
+  "relief": true                // Vorgaben nehmen — oder einzeln einstellen:
+  "relief": {
+    "height": 0.2,              // Mauerhöhe, in Feldern
+    "skew": 0.07,               // seitlicher Versatz; größer = schrägerer Blick
+    "thickness": 0.14,          // Mauerstärke
+    "shadow": 0.8,              // Schattenlänge als Vielfaches der Höhe
+    "tiles": true,              // Boden als einzelne Platten (false: glatte Fläche)
+    "gap": 0.04,                // Fugenbreite zwischen den Platten
+    "joints": true,             // Stoßfugen auf den Mauern (unter 30 px je Feld ohnehin aus)
+    "robotHeight": 0.1          // Höhe der gezeichneten Spielsteine
+  }
+}
+```
+
+Zusätzliche Farben in `palette` — alle freiwillig:
+
+| Feld | Wofür |
+|---|---|
+| `wallTop`, `wallSouth`, `wallEast` | Deckfläche und die beiden Seiten. Fehlen sie, werden sie aus `wall` abgeleitet: oben heller, Ostseite dunkler |
+| `wallLight`, `wallEdge`, `wallJoint` | Lichtkante, Bruchkante zur Seitenfläche, Stoßfugen |
+| `wallShadow`, `wallShadowNear` | Schlagschatten, lang und kurz übereinander |
+| `tile`, `grout` | Bodenplatte und Fuge |
+| `tileLight`, `tileDark` | Fase der Platten: helle und dunkle Kante |
+
+**Ein neues Brett ist damit eine kopierte Datei.** Ordner kopieren, Namen und
+Farben ändern, neu laden.
+
+**Jedes vorhandene Design lässt sich plastisch machen** — eine Zeile
+`"relief": true` genügt, auch bei einem Design aus einem Foto. Liegt ein
+`board.png` vor, bleibt es der Boden, und die Mauern stehen darauf.
+
+**Was dabei fest bleibt:** Der Fuß jeder Mauer steht exakt auf der Feldgrenze
+aus den Spieldaten; versetzt wird nur, was Höhe hat. Das Licht kommt von links
+oben, der Blick von rechts unten — eine Mauer an der Süd- oder Ostkante eines
+Feldes steht deshalb *vor* dem Roboter und verdeckt seinen unteren Rand, eine
+an der Nord- oder Westkante steht hinter ihm.
+
+**Wozu dann noch ein Bildmodell?** Für das Material, nicht für die Form. Wo
+eine Mauer steht und wie hoch sie ist, weiß nur der Code. Wie Sandstein, Holz
+oder gebürsteter Stahl *aussehen*, kann ein Bildmodell besser — als `board.png`
+für den Boden passt das unverändert unter die plastischen Mauern.
+
+---
+
 ## Manifest-Felder
 
 ```jsonc
 {
-  "name": "…",                  // Beschriftung in der Auswahlliste
+  "name": "…",                  // Beschriftung in der Auswahlliste — oder je Sprache:
+                                //   { "de": "Sandstein", "en": "Sandstone", "da": "Sandsten" }
   "default": true,              // Vorauswahl für Geräte ohne eigene Einstellung
   "template": true,             // nur für Vorlagen: nicht in der Auswahl zeigen
   "chromaKey": "#ff00ff",       // auszustanzende Farbe, oder null bei echter Transparenz
@@ -205,7 +259,8 @@ gleichmäßiger er ist, desto weniger fällt die Wiederholung auf.
     "drawGrid":    true,        // Rasterlinien zeichnen (bei eigenem Raster im Untergrund: false)
     "symbolTint":  true,        // farblose Embleme in die Zielfarben einfärben
     "robotTint":   false,       // ein Robotermotiv für alle fünf Farben einfärben
-    "robotShadow": true         // Schlagschatten unter den Spielsteinen
+    "robotShadow": true,        // Schlagschatten unter den Spielsteinen
+    "relief":      true         // plastische Mauern — siehe "Plastische Designs"
   }
 }
 ```

@@ -9,14 +9,18 @@
   },
   "scripts": {
     "start": "node server.js",
-    "test": "node test/i18n-test.js && node test/board-test.js && node test/diagonal-test.js && node test/fingerprint-test.js && node test/boardsets-test.js",
+    "test": "node test/i18n-test.js && node test/board-test.js && node test/diagonal-test.js && node test/fingerprint-test.js && node test/boardsets-test.js && node test/skip-test.js",
     "test:vision": "node test/vision-test.js",
     "test:scan": "node test/scan-e2e.js",
-    "test:all": "npm test && node test/photo-test.js && node test/e2e.js && node test/game-smoke.js && node test/vision-test.js && node test/scan-e2e.js && node test/test.js",
+    "test:all": "npm test && node test/photo-test.js && node test/e2e.js && node test/game-smoke.js && node test/playback-test.js && node test/touch-test.js && node test/theme-test.js && node test/relief-test.js && node test/vision-test.js && node test/scan-e2e.js && node test/test.js",
     "test:deep": "node test/test.js",
     "start:https": "node tools/start-https.js",
     "cert": "node tools/make-cert.js",
-    "test:photo": "node test/photo-test.js"
+    "test:photo": "node test/photo-test.js",
+    "test:touch": "node test/touch-test.js",
+    "test:theme": "node test/theme-test.js",
+    "test:relief": "node test/relief-test.js",
+    "test:playback": "node test/playback-test.js"
   },
   "dependencies": {
     "ws": "^8.23.2"

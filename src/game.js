@@ -8,13 +8,14 @@
 
 import { generateBoard, placeRobots, mulberry32, slide, occupancy, CELLS, CENTER } from './board.js';
 import { analyze } from './solver.js';
+import { revealMs } from './playback.js';
 
 export const ROBOT_COLORS = ['red', 'green', 'blue', 'yellow', 'silver'];
 
 const DEFAULTS = {
   bidSeconds: 60, // Sanduhr, startet mit dem ersten Gebot
   demoSeconds: 45, // Zeit zum Vorführen
-  revealSeconds: 9, // Auflösung anzeigen
+  revealSeconds: 9, // Auflösung mindestens so lange; länger, wenn die Lösung zweimal laufen soll (src/playback.js)
   idleSeconds: 240, // wenn niemand bietet: Runde verwerfen
   silver: true, // fünfter Roboter
   scratchpad: false, // dürfen Spieler lokal probieren?
@@ -238,7 +239,7 @@ export class Room {
       this.note('logNoBids');
       this.reveal = { winnerId: null, optimum: this.solution.length, moves: this.solution.moves, from: this.roundStartRobots.slice(), skipped: true };
       this.phase = 'reveal';
-      this.deadline = now() + this.settings.revealSeconds * 1000;
+      this.deadline = now() + this.revealDuration();
       this.dirty = true;
       return;
     }
@@ -261,7 +262,7 @@ export class Room {
       this.note('logNobodySolved');
       this.reveal = { winnerId: null, optimum: this.solution.length, moves: this.solution.moves, from: this.roundStartRobots.slice() };
       this.phase = 'reveal';
-      this.deadline = now() + this.settings.revealSeconds * 1000;
+      this.deadline = now() + this.revealDuration();
       this.dirty = true;
       return;
     }
@@ -334,8 +335,13 @@ export class Room {
     };
     // Offizielle Regel: die Roboter bleiben stehen, wo die Lösung sie hinterlässt.
     this.phase = 'reveal';
-    this.deadline = now() + this.settings.revealSeconds * 1000;
+    this.deadline = now() + this.revealDuration();
     this.dirty = true;
+  }
+
+  /** Auflösung so lange, dass die kürzeste Lösung vollständig zweimal läuft. */
+  revealDuration() {
+    return revealMs(this.settings.revealSeconds, this.solution?.moves?.length ?? 0);
   }
 
   failDemo(reason) {
@@ -352,6 +358,27 @@ export class Room {
 
   // --- Zeitsteuerung ---------------------------------------------------------
 
+  /**
+   * Wer allein spielt, muss nicht auf die Uhr warten: Ein Klick auf den
+   * Zeitbalken beendet die laufende Sanduhr oder die Auflösung sofort. Mit
+   * Mitspielern geht das nicht — die könnten noch grübeln oder zusehen.
+   * Die Vorführzeit ist ausgenommen: Wer dort fertig ist, hat das Ziel
+   * erreicht, und wer aufhören will, hat „Aufgeben“.
+   */
+  skipWait(playerId) {
+    const active = this.activePlayers;
+    if (active.length !== 1 || active[0].id !== playerId) return err('errSkipSolo');
+    if (this.phase === 'bidding' && this.firstBidAt !== null) {
+      this.closeBidding();
+    } else if (this.phase === 'reveal') {
+      this.nextRound();
+    } else {
+      return err('errNotPossible');
+    }
+    this.dirty = true;
+    return null;
+  }
+
   tick() {
     if (!this.deadline || now() < this.deadline) return;
     if (this.phase === 'bidding') {
@@ -359,7 +386,7 @@ export class Room {
         this.note('logIdle');
         this.reveal = { winnerId: null, optimum: this.solution.length, moves: this.solution.moves, from: this.roundStartRobots.slice(), skipped: true };
         this.phase = 'reveal';
-        this.deadline = now() + this.settings.revealSeconds * 1000;
+        this.deadline = now() + this.revealDuration();
       } else {
         this.closeBidding();
       }

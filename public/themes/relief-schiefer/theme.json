@@ -1,0 +1,54 @@
+{
+  "name": {
+    "de": "Schiefer (3D)",
+    "en": "Slate (3D)",
+    "da": "Skifer (3D)"
+  },
+  "palette": {
+    "bg": "#262b35",
+    "grid": "#1a1e26",
+    "wall": "#c9ced8",
+    "center": "#0d1017",
+    "ring": "#ffffff",
+    "shadow": "rgba(0,0,0,0.45)",
+    "robotEdge": "rgba(0,0,0,0.45)",
+    "visor": "rgba(10,13,20,0.82)",
+    "tile": "#2c323d",
+    "grout": "#171b22",
+    "tileLight": "rgba(255,255,255,0.10)",
+    "tileDark": "rgba(0,0,0,0.30)",
+    "wallTop": "#cfd4dd",
+    "wallSouth": "#8d94a1",
+    "wallEast": "#6f7683",
+    "wallLight": "rgba(255,255,255,0.75)",
+    "wallEdge": "rgba(0,0,0,0.30)",
+    "wallJoint": "rgba(20,24,32,0.28)",
+    "wallShadow": "rgba(0,0,0,0.30)",
+    "wallShadowNear": "rgba(0,0,0,0.30)",
+    "target": {
+      "red": "#e5484d",
+      "green": "#30a46c",
+      "blue": "#3b9bff",
+      "yellow": "#ffb224",
+      "silver": "#b3b8c7"
+    },
+    "robot": {
+      "red": "#e5484d",
+      "green": "#30a46c",
+      "blue": "#3b9bff",
+      "yellow": "#ffb224",
+      "silver": "#b3b8c7"
+    }
+  },
+  "options": {
+    "relief": {
+      "height": 0.2,
+      "skew": 0.07,
+      "thickness": 0.14,
+      "shadow": 0.8,
+      "tiles": true,
+      "joints": true,
+      "robotHeight": 0.1
+    }
+  }
+}

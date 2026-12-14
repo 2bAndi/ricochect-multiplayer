@@ -10,6 +10,8 @@ import { drawSymbol, drawGenAILab, drawFitted, roundRect, drawDiagonal } from '.
 // irgendwann auseinanderlaufen, wären ein Fehler, den niemand bemerkt - die
 // Vorschau zeigte dann etwas anderes an, als der Zug tut.
 import { slide, occupancy, DIAG_COLORS as DIAG_IDS } from '/src/board.js';
+import { PLAYBACK, revealMs } from '/src/playback.js';
+import { reliefSettings, buildRelief, drawOccluders, drawPieceBody } from './relief.js';
 
 const N = 16;
 const DIRS = [
@@ -207,8 +209,21 @@ async function loadTheme(name, files = null) {
     const c = await prep(file);
     if (c) images.robots[color] = manifest.options?.robotTint ? tint(c, palette.robot[color]) : c;
   }
-  for (const [symbol, file] of Object.entries(a.symbols || {})) {
-    const c = await prep(file);
+  for (const [symbol, entry] of Object.entries(a.symbols || {})) {
+    // Zwei Schreibweisen: eine Datei für alle Farben (wird dann eingefärbt),
+    // oder je Farbe eine eigene. Das zweite brauchen Designs aus einem Foto:
+    // Auf dem echten Brett ist derselbe Mond vier Mal gedruckt, und jedes
+    // dieser vier Zeichen sieht ein bisschen anders aus.
+    if (entry && typeof entry === 'object') {
+      const byColor = {};
+      for (const [color, file] of Object.entries(entry)) {
+        const c = await prep(file);
+        if (c) byColor[color] = c;
+      }
+      if (Object.keys(byColor).length) images.symbols[symbol] = byColor;
+      continue;
+    }
+    const c = await prep(entry);
     if (!c) continue;
     if (manifest.options?.symbolTint) {
       images.symbols[symbol] = {};
@@ -338,26 +353,46 @@ function onMessage(msg) {
 
 // -------------------------------------------------------------- Wiedergabe --
 
-/** Spielt nach der Runde die optimale Lösung ab. */
+/**
+ * Spielt nach der Runde die optimale Lösung ab — PLAYBACK.runs-mal, danach
+ * bleibt die Endstellung bis zur nächsten Runde stehen. Der Server hält die
+ * Auflösung genau so lange offen (src/playback.js).
+ */
 function startPlayback() {
   const rev = S.reveal;
   if (!rev || !rev.from || !rev.moves?.length) return;
-  playback = { robots: rev.from.slice(), moves: rev.moves, i: 0, nextAt: Date.now() + 1400 };
+  playback = {
+    from: rev.from.slice(),
+    robots: rev.from.slice(),
+    moves: rev.moves,
+    i: 0,
+    run: 1,
+    done: false,
+    nextAt: Date.now() + PLAYBACK.leadMs,
+  };
 }
 
 function stepPlayback() {
-  if (!playback || Date.now() < playback.nextAt) return;
+  if (!playback || playback.done) return;
+  const nowMs = Date.now();
+  if (nowMs < playback.nextAt) return;
   if (playback.i >= playback.moves.length) {
-    playback.nextAt = Date.now() + 2600;
-    playback.robots = S.reveal.from.slice();
+    // Durchgang fertig, die Endstellung stand lange genug.
+    if (playback.run >= PLAYBACK.runs) {
+      playback.done = true;
+      return;
+    }
+    playback.run++;
+    playback.robots = playback.from.slice();
     playback.i = 0;
+    playback.nextAt = nowMs + PLAYBACK.leadMs;
     return;
   }
   const [robot, dir] = playback.moves[playback.i++];
   const occ = occupancy(playback.robots);
   occ[playback.robots[robot]] = 0;
   playback.robots[robot] = slide(board, occ, playback.robots[robot], dir, S.robotIds[robot]);
-  playback.nextAt = Date.now() + 850;
+  playback.nextAt = nowMs + (playback.i < playback.moves.length ? PLAYBACK.stepMs : PLAYBACK.holdMs);
 }
 
 // ---------------------------------------------------------------- Zeichnen --
@@ -377,6 +412,49 @@ function resize() {
 }
 window.addEventListener('resize', resize);
 
+/** Farbe abdunkeln — für die Seitenflächen plastischer Spielsteine. */
+const darker = (hex, f) => {
+  if (typeof hex !== 'string' || !/^#[0-9a-f]{6}$/i.test(hex)) return hex;
+  const [r, g, b] = hexToRgb(hex);
+  return `rgb(${Math.round(r * (1 - f))},${Math.round(g * (1 - f))},${Math.round(b * (1 - f))})`;
+};
+
+/** Das Mittelstück, wie es das aktuelle Design vorsieht. */
+function paintCenter(g, x, y, size, radius, P, art, opt, u) {
+  if (art?.center || opt.centerLogo === 'vortex') {
+    g.fillStyle = P.center;
+    roundRect(g, x, y, size, size, radius);
+    g.fill();
+    if (art?.center) drawFitted(g, art.center, x + size / 2, y + size / 2, size * 0.9);
+    else drawSymbol(g, 'vortex', x + size / 2, y + size / 2, u * 0.7, null);
+  } else {
+    drawGenAILab(g, x, y, size, radius);
+  }
+}
+
+// Plastische Designs bauen ihre festen Schichten einmal je Brett und Größe.
+// Jedes Bild neu zu rechnen wäre möglich, aber sinnlos: An Boden und Mauern
+// ändert sich zwischen zwei Brettwechseln nichts.
+let reliefCache = null;
+function reliefLayers(R, P, art, opt) {
+  const dpr = window.devicePixelRatio || 1;
+  const c = reliefCache;
+  if (c && c.board === board && c.px === px && c.dpr === dpr && c.theme === theme) return c.built;
+  const u = px / N;
+  const built = buildRelief({
+    walls: board.walls,
+    px,
+    dpr,
+    palette: P,
+    R,
+    isCenter,
+    floorImage: art?.board || null,
+    drawCenter: (g, x, y, size) => paintCenter(g, x, y, size, 0, P, art, opt, u),
+  });
+  reliefCache = { board, px, dpr, theme, built };
+  return built;
+}
+
 function draw() {
   if (!board || !S || !px) return;
   const u = px / N;
@@ -384,19 +462,27 @@ function draw() {
   const P = T();
   const art = A();
   const opt = OPT();
+  // Plastisches Design? Dann kommen Boden, Schatten und Mauern aus fertigen
+  // Schichten, und die Roboter werden nach Tiefe einsortiert.
+  const R = reliefSettings(opt);
+  const built = R ? reliefLayers(R, P, art, opt) : null;
   g.clearRect(0, 0, px, px);
 
   // Grundfläche — gemalter Untergrund, falls vorhanden
-  g.save();
-  roundRect(g, 0, 0, px, px, 12);
-  g.clip();
-  g.fillStyle = P.bg;
-  g.fillRect(0, 0, px, px);
-  if (art?.board) g.drawImage(art.board, 0, 0, px, px);
-  g.restore();
+  if (built) {
+    g.drawImage(built.floor, 0, 0, px, px);
+  } else {
+    g.save();
+    roundRect(g, 0, 0, px, px, 12);
+    g.clip();
+    g.fillStyle = P.bg;
+    g.fillRect(0, 0, px, px);
+    if (art?.board) g.drawImage(art.board, 0, 0, px, px);
+    g.restore();
+  }
 
-  // Raster
-  if (opt.drawGrid !== false) {
+  // Raster — plastische Böden haben eigene Fugen und brauchen es nur auf Wunsch
+  if (built ? opt.drawGrid === true : opt.drawGrid !== false) {
     g.strokeStyle = P.grid;
     g.lineWidth = 1;
     g.beginPath();
@@ -424,10 +510,12 @@ function draw() {
       g.fillRect(x + 1, y + 1, u - 2, u - 2);
       g.globalAlpha = 1;
     }
-    g.globalAlpha = isActive ? 1 : 0.62;
     const symbolArt = art?.symbols?.[t.vortex ? 'vortex' : t.symbol];
-    if (symbolArt) {
-      const im = symbolArt[t.vortex ? 'plain' : t.color] || symbolArt.plain;
+    const im = symbolArt && (symbolArt[t.vortex ? 'plain' : t.color] || symbolArt.plain);
+    // Gezeichnete Zeichen sind kräftig und dürfen zurücktreten. Aus einem Foto
+    // freigestellte sind von Haus aus blass — die verschwinden bei 0.62.
+    g.globalAlpha = isActive ? 1 : im ? 0.82 : 0.62;
+    if (im) {
       drawFitted(g, im, x + u / 2, y + u / 2, u * 0.66);
     } else {
       drawSymbol(g, t.vortex ? 'vortex' : t.symbol, x + u / 2, y + u / 2, u * 0.31, col);
@@ -445,19 +533,9 @@ function draw() {
     }
   }
 
-  // Mittelstück — Dekoration, kein Spielelement
-  const cx0 = 7 * u + 1;
-  const cs = 2 * u - 2;
-  const cr = u * 0.12;
-  if (art?.center || opt.centerLogo === 'vortex') {
-    g.fillStyle = P.center;
-    roundRect(g, cx0, cx0, cs, cs, cr);
-    g.fill();
-    if (art?.center) drawFitted(g, art.center, 8 * u, 8 * u, cs * 0.9);
-    else drawSymbol(g, 'vortex', 8 * u, 8 * u, u * 0.7, null);
-  } else {
-    drawGenAILab(g, cx0, cx0, cs, cr);
-  }
+  // Mittelstück — Dekoration, kein Spielelement. Im plastischen Design ist es
+  // ein Block in Mauerhöhe und steckt deshalb in der Mauerschicht.
+  if (!built) paintCenter(g, 7 * u + 1, 7 * u + 1, 2 * u - 2, u * 0.12, P, art, opt, u);
 
   const robots = robotPositions();
 
@@ -483,7 +561,11 @@ function draw() {
   }
 
   const thickness = Math.max(2.5, u * 0.15);
-  if (art?.wall) {
+  if (built) {
+    // Erst nur die Schatten: Sie fallen auf Boden und Zielfelder, aber die
+    // Schrägen liegen darüber. Die Mauerkörper folgen weiter unten.
+    g.drawImage(built.shade, 0, 0, px, px);
+  } else if (art?.wall) {
     for (const [x1, y1, x2, y2] of segments) {
       g.save();
       g.translate((x1 + x2) / 2, (y1 + y2) / 2);
@@ -513,6 +595,8 @@ function draw() {
     }
   }
 
+  if (built) g.drawImage(built.body, 0, 0, px, px);
+
   // Zielvorschau: gestrichelter Umriss des Roboters dort, wo er zum Stehen käme.
   // Bewusst ein Umriss und kein gefüllter Punkt — gefüllte Formen sind auf
   // diesem Brett die gedruckten Zielfelder, das würde sich sonst beißen.
@@ -521,15 +605,28 @@ function draw() {
     occ[robots[selected]] = 0;
     const col = P.robot[S.robotIds[selected]];
     g.save();
-    g.setLineDash([u * 0.12, u * 0.09]);
-    g.lineWidth = Math.max(1.5, u * 0.055);
-    g.strokeStyle = col;
-    g.globalAlpha = 0.75;
     for (let d = 0; d < 4; d++) {
       const to = slide(board, occ, robots[selected], d, S.robotIds[selected]);
       if (to === robots[selected]) continue;
       const x = colOf(to) * u;
       const y = rowOf(to) * u;
+
+      // Beim Wischen wird das angepeilte Ziel ausgefüllt. Ohne diese
+      // Rückmeldung wischt man ins Blaue: Der Finger verdeckt gerade das
+      // Brett, und ob die Richtung schon erkannt ist, sieht man sonst erst,
+      // wenn der Zug ausgeführt ist.
+      const angepeilt = dragDir === d;
+      g.setLineDash(angepeilt ? [] : [u * 0.12, u * 0.09]);
+      g.lineWidth = Math.max(angepeilt ? 2.5 : 1.5, u * (angepeilt ? 0.09 : 0.055));
+      g.strokeStyle = col;
+      g.globalAlpha = angepeilt ? 1 : 0.75;
+      if (angepeilt) {
+        g.fillStyle = col;
+        g.globalAlpha = 0.28;
+        roundRect(g, x + u * 0.12, y + u * 0.12, u * 0.76, u * 0.76, u * 0.22);
+        g.fill();
+        g.globalAlpha = 1;
+      }
       roundRect(g, x + u * 0.16, y + u * 0.16, u * 0.68, u * 0.68, u * 0.2);
       g.stroke();
     }
@@ -538,8 +635,16 @@ function draw() {
 
   // Roboter (animiert)
   for (let i = 0; i < robots.length; i++) {
+    if (!display[i]) display[i] = { r: rowOf(robots[i]), c: colOf(robots[i]) };
+  }
+  // Im plastischen Design von hinten nach vorn: Wer weiter unten oder weiter
+  // rechts steht, steht näher am Betrachter und wird später gezeichnet. Sonst
+  // legte sich die Mauer vor dem einen Roboter über den Kopf des nächsten.
+  const order = robots.map((_, i) => i);
+  if (built) order.sort((a, b) => display[a].r - display[b].r || display[a].c - display[b].c);
+
+  for (const i of order) {
     const goal = { r: rowOf(robots[i]), c: colOf(robots[i]) };
-    if (!display[i]) display[i] = { ...goal };
     const d = display[i];
     d.r += (goal.r - d.r) * 0.28;
     d.c += (goal.c - d.c) * 0.28;
@@ -580,11 +685,22 @@ function draw() {
       drawFitted(g, sprite, x + u / 2, y + u / 2, u * 0.84);
       g.restore();
     } else {
+      // Plastisch: erst Schatten und Mantel, dann der Stein selbst um seine
+      // Höhe nach links oben versetzt.
+      let lift = null;
+      if (built) {
+        lift = drawPieceBody(g, x + u * 0.13, y + u * 0.13, u * 0.74, u * 0.2, built.m, R, darker(col, 0.42), P.shadow);
+        g.save();
+        g.translate(lift.ox, lift.oy);
+      }
+
       // Spielstein: Schlagschatten trennt ihn vom gedruckten Brett.
       g.save();
-      g.shadowColor = P.shadow;
-      g.shadowBlur = u * 0.18;
-      g.shadowOffsetY = u * 0.05;
+      if (!built) {
+        g.shadowColor = P.shadow;
+        g.shadowBlur = u * 0.18;
+        g.shadowOffsetY = u * 0.05;
+      }
       g.fillStyle = col;
       roundRect(g, x + u * 0.13, y + u * 0.13, u * 0.74, u * 0.74, u * 0.2);
       g.fill();
@@ -611,6 +727,7 @@ function draw() {
       g.arc(x + u * 0.38, y + u * 0.55, u * 0.045, 0, Math.PI * 2);
       g.arc(x + u * 0.62, y + u * 0.55, u * 0.045, 0, Math.PI * 2);
       g.fill();
+      if (lift) g.restore();
     }
 
     if (isSel) {
@@ -622,6 +739,16 @@ function draw() {
       g.stroke();
       g.globalAlpha = 1;
     }
+
+    // Was an Süd- und Ostkante steht, steht VOR diesem Roboter. Während einer
+    // Fahrt gilt das für beide Felder, zwischen denen er gerade ist.
+    if (built) {
+      const cells = [];
+      for (const r of new Set([Math.floor(d.r), Math.ceil(d.r)])) {
+        for (const c of new Set([Math.floor(d.c), Math.ceil(d.c)])) cells.push([r, c]);
+      }
+      drawOccluders(g, built, cells);
+    }
   }
 }
 
@@ -630,40 +757,226 @@ function loop() {
   draw();
   tickTimer();
   const pos = $('playbackPos');
-  if (pos && playback) pos.textContent = ` — Zug ${playback.i} von ${playback.moves.length}`;
+  if (pos && playback) {
+    pos.textContent = t('playbackPos', {
+      i: playback.i,
+      n: playback.moves.length,
+      run: playback.run,
+      runs: PLAYBACK.runs,
+    });
+  }
   requestAnimationFrame(loop);
 }
 
 // ------------------------------------------------------------ Interaktion ---
 
+/** Fingerbedienung (Handy, Tablet)? Dann passt der Hinweis auf Pfeiltasten nicht. */
+const isTouch = () => matchMedia('(pointer: coarse)').matches;
+
 const canMove = () => S && S.phase === 'demo' && S.demo?.playerId === myId && !playback;
 
-canvas.addEventListener('click', (ev) => {
-  if (!S || !board) return;
+// Zeigen, Tippen, Wischen.
+//
+// Ein Feld ist auf einem Handy rund 22 Pixel breit, eine Fingerkuppe rund 45.
+// Ein bestimmtes Feld genau zu treffen, ist damit unmöglich — muss aber auch
+// nicht sein. Was ein Tipp überhaupt meinen KANN, ist eine winzige Menge: die
+// Roboter (höchstens fünf) und, sobald einer gewählt ist, seine höchstens vier
+// Zielfelder. Ein Tipp gilt deshalb dem NÄCHSTGELEGENEN dieser Kandidaten,
+// ganz gleich, wie weit daneben er landet (bis CATCH_RADIUS). Die Grenze
+// zwischen zwei Kandidaten liegt immer genau in ihrer Mitte: Liegen sie weit
+// auseinander, ist die Trefferfläche riesig; nur wo zwei eng beieinander
+// liegen, muss man genauer tippen — und das ist selten.
+//
+// Rückmeldung: Schon beim Aufsetzen füllt sich das Zielfeld, das gemeint ist.
+// Wer danebenliegt, lässt den Finger einfach hinübergleiten — gezogen wird
+// erst beim Loslassen, und zwar dorthin, was dann gefüllt ist.
+//
+// Wischen: Wer auf oder nahe einem Roboter aufsetzt und in eine Richtung
+// zieht, schickt ihn dorthin. Die Richtung muss man nur andeuten.
+
+let dragDir = null; // angepeilte Richtung — deren Zielfeld wird ausgefüllt
+let pointer = null;
+
+const CATCH_RADIUS = 3.5; // in Feldern: noch weiter daneben ist ein Tipp ins Leere
+const SWIPE_MIN = 0.7; // in Feldern: kürzer ist Zittern, kein Wischer
+
+const buzz = (ms) => {
+  try {
+    navigator.vibrate?.(ms);
+  } catch {
+    /* nicht überall vorhanden, und nie wichtig genug für eine Fehlermeldung */
+  }
+};
+
+/**
+ * Brettkoordinaten eines Zeigerereignisses, in Feldern (gebrochen).
+ *
+ * Etwas über den Rand hinaus wird hereingeholt statt verworfen. Grund: Wer
+ * einen Roboter in die unterste Reihe schicken will, tippt naturgemäß an den
+ * unteren Rand — und trifft dabei leicht einen Punkt knapp außerhalb. Ohne
+ * diese Nachsicht passiert dann gar nichts, und das sieht nach einem Fehler
+ * aus, nicht nach einem Zielfehler.
+ */
+const EDGE_SLACK = 0.7; // in Feldern
+
+function boardPos(ev) {
   const rect = canvas.getBoundingClientRect();
   const u = rect.width / N;
-  const c = Math.floor((ev.clientX - rect.left) / u);
-  const r = Math.floor((ev.clientY - rect.top) / u);
-  if (r < 0 || r >= N || c < 0 || c >= N) return;
-  const cell = r * N + c;
+  const x = (ev.clientX - rect.left) / u;
+  const y = (ev.clientY - rect.top) / u;
+  return {
+    x: Math.min(N - 0.001, Math.max(0, x)),
+    y: Math.min(N - 0.001, Math.max(0, y)),
+    drin: x >= -EDGE_SLACK && x < N + EDGE_SLACK && y >= -EDGE_SLACK && y < N + EDGE_SLACK,
+    u,
+  };
+}
+
+const distTo = (cell, x, y) => Math.hypot(colOf(cell) + 0.5 - x, rowOf(cell) + 0.5 - y);
+
+/**
+ * Was war gemeint: ein Roboter, ein Zug, oder nichts?
+ *
+ * Alle Kandidaten — Roboter und Zielfelder des gewählten Roboters — stehen
+ * gleichberechtigt nebeneinander; es gewinnt der nächste. Ein Vorrang
+ * („Roboter zuerst“) hätte zur Folge, dass ein Roboter die Zielfelder direkt
+ * neben sich verschluckt.
+ */
+function interpretTap(x, y) {
   const robots = robotPositions();
-
-  const hit = robots.indexOf(cell);
-  if (hit !== -1) {
-    selected = selected === hit ? null : hit;
-    return;
-  }
-  if (selected === null || !canMove()) return;
-
-  // Klick auf ein erreichbares Feld = Zug in diese Richtung.
-  const occ = occupancy(robots);
-  occ[robots[selected]] = 0;
-  for (let d = 0; d < 4; d++) {
-    if (slide(board, occ, robots[selected], d, S.robotIds[selected]) === cell) {
-      send({ t: 'move', robot: selected, dir: d });
-      return;
+  let best = { kind: 'none' };
+  let bestDist = CATCH_RADIUS;
+  for (let i = 0; i < robots.length; i++) {
+    const dist = distTo(robots[i], x, y);
+    if (dist <= bestDist) {
+      bestDist = dist;
+      best = { kind: 'robot', index: i };
     }
   }
+  if (selected !== null && canMove()) {
+    for (const d of destinations(selected)) {
+      const dist = distTo(d.cell, x, y);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = { kind: 'move', dir: d.dir, cell: d.cell };
+      }
+    }
+  }
+  return best;
+}
+
+/** Die bis zu vier Felder, auf denen der gewählte Roboter zum Stehen käme. */
+function destinations(robotIdx) {
+  const robots = robotPositions();
+  const occ = occupancy(robots);
+  occ[robots[robotIdx]] = 0;
+  const out = [];
+  for (let d = 0; d < 4; d++) {
+    const to = slide(board, occ, robots[robotIdx], d, S.robotIds[robotIdx]);
+    if (to !== robots[robotIdx]) out.push({ dir: d, cell: to });
+  }
+  return out;
+}
+
+const boardHit = canvas.closest('.board-wrap') || canvas;
+
+boardHit.addEventListener('pointerdown', (ev) => {
+  if (!S || !board) return;
+  const { x, y, drin } = boardPos(ev);
+  if (!drin) return;
+  boardHit.setPointerCapture?.(ev.pointerId);
+
+  const tap = interpretTap(x, y);
+  // Bei einem Roboter aufgesetzt: Daraus kann ein Wischer werden. Sonst wird
+  // gezielt — der Finger darf noch hinübergleiten, es zählt das Loslassen.
+  const mode = tap.kind === 'robot' ? 'swipe' : 'aim';
+  pointer = { id: ev.pointerId, x0: x, y0: y, tap, mode, moved: false, wasSelected: selected };
+
+  // Sofort auswählen, nicht erst beim Loslassen: Dann sieht man schon beim
+  // Aufsetzen, welcher Roboter gemeint ist.
+  if (tap.kind === 'robot' && tap.index !== selected) {
+    selected = tap.index;
+    buzz(8);
+  }
+  dragDir = tap.kind === 'move' ? tap.dir : null;
+});
+
+boardHit.addEventListener('pointermove', (ev) => {
+  if (!pointer || ev.pointerId !== pointer.id || selected === null || !canMove()) return;
+  const { x, y } = boardPos(ev);
+  const dx = x - pointer.x0;
+  const dy = y - pointer.y0;
+  if (Math.hypot(dx, dy) >= SWIPE_MIN) pointer.moved = true;
+
+  if (pointer.mode === 'aim') {
+    // Zielen: Gemeint ist, was unter dem Finger am nächsten liegt.
+    const tap = interpretTap(x, y);
+    pointer.tap = tap;
+    const dir = tap.kind === 'move' ? tap.dir : null;
+    if (dir !== dragDir) {
+      dragDir = dir;
+      if (dir !== null) buzz(5);
+    }
+    return;
+  }
+
+  if (Math.hypot(dx, dy) < SWIPE_MIN) {
+    if (dragDir !== null) dragDir = null;
+    return;
+  }
+  const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : dy > 0 ? 2 : 0;
+  if (dir !== dragDir) {
+    dragDir = dir;
+    buzz(5);
+  }
+});
+
+boardHit.addEventListener('pointerup', (ev) => {
+  if (!pointer || ev.pointerId !== pointer.id) return;
+  const p = pointer;
+  const richtung = dragDir;
+  pointer = null;
+  dragDir = null;
+  const { tap, wasSelected: vorher } = p;
+
+  if (!canMove()) {
+    // Außerhalb der Vorführung darf man nur schauen: Auswahl umschalten.
+    if (tap.kind === 'robot' && tap.index === vorher) selected = null;
+    return;
+  }
+
+  if (p.mode === 'swipe' && p.moved) {
+    // Ein Wischer, der zurückgenommen wurde (Finger wieder an den Anfang),
+    // tut nichts — auch die Auswahl bleibt.
+    if (richtung !== null && selected !== null && destinations(selected).some((d) => d.dir === richtung)) {
+      send({ t: 'move', robot: selected, dir: richtung });
+      buzz(14);
+    }
+    return;
+  }
+
+  // Ein Tipp, oder ein Zielen, das hier endet. Die Deutung stammt vom
+  // Aufsetzen beziehungsweise vom letzten Gleiten — mit der Auswahl, die
+  // damals galt. Neu zu deuten wäre falsch: Das Aufsetzen hat die Auswahl
+  // womöglich gerade erst verändert.
+  if (tap.kind === 'move') {
+    send({ t: 'move', robot: selected, dir: tap.dir });
+    buzz(14);
+    return;
+  }
+  if (tap.kind === 'robot') {
+    if (p.mode === 'aim') selected = tap.index; // hinübergeglitten: diesen nehmen
+    else if (tap.index === vorher) selected = null; // derselbe noch einmal: Auswahl aufheben
+    return;
+  }
+  // Weit weg von allem: Auswahl aufheben — außer der Finger ist dorthin
+  // geglitten; das war ein abgebrochenes Zielen.
+  if (!p.moved) selected = null;
+});
+
+boardHit.addEventListener('pointercancel', () => {
+  pointer = null;
+  dragDir = null;
 });
 
 const KEYS = {
@@ -694,11 +1007,31 @@ window.addEventListener('keydown', (ev) => {
   send({ t: 'move', robot: selected, dir });
 });
 
-$('touchPad').addEventListener('click', (ev) => {
-  const b = ev.target.closest('button');
-  if (!b || selected === null || !canMove()) return;
-  send({ t: 'move', robot: selected, dir: Number(b.dataset.dir) });
-});
+// --------------------------------------------------------------- Abkürzen --
+
+/**
+ * Allein am Tisch? Dann lassen sich laufende Sanduhr und Auflösung mit einem
+ * Klick auf den Zeitbalken abkürzen. Der Server prüft das ebenfalls.
+ */
+function canSkip() {
+  if (!S || !S.deadline) return false;
+  const here = S.players.filter((p) => p.connected);
+  if (here.length !== 1 || here[0].id !== myId) return false;
+  return (S.phase === 'bidding' && S.timerRunning) || S.phase === 'reveal';
+}
+
+let skipSentFor = null;
+function skipWait() {
+  if (!canSkip()) return;
+  // Ein Doppelklick soll nicht gleich die nächste Phase mit überspringen.
+  const key = `${S.round}:${S.phase}`;
+  if (skipSentFor === key) return;
+  skipSentFor = key;
+  send({ t: 'skip' });
+  buzz(10);
+}
+$('timerBar').addEventListener('click', skipWait);
+$('timer').addEventListener('click', skipWait);
 
 // ------------------------------------------------------------ Seitenleiste --
 
@@ -710,6 +1043,16 @@ function tickTimer() {
   if (!S) return;
   const el = $('timer');
   const bar = $('timerBar');
+  const skippable = canSkip();
+  bar.classList.toggle('skippable', skippable);
+  el.classList.toggle('skippable', skippable);
+  if (skippable && bar.dataset.skip !== t('skipHint')) {
+    bar.dataset.skip = t('skipHint');
+    bar.title = el.title = t('skipHint');
+  } else if (!skippable && bar.dataset.skip) {
+    delete bar.dataset.skip;
+    bar.title = el.title = '';
+  }
   if (!S.deadline || !S.timerRunning || S.phase === 'gameover') {
     el.textContent = '';
     bar.firstElementChild.style.width = '0%';
@@ -720,7 +1063,7 @@ function tickTimer() {
       ? S.settings.bidSeconds
       : S.phase === 'demo'
         ? S.settings.demoSeconds
-        : S.settings.revealSeconds;
+        : revealMs(S.settings.revealSeconds, S.reveal?.moves?.length ?? 0) / 1000;
   const left = Math.max(0, S.deadline - (Date.now() + clockOffset));
   el.textContent = `${Math.ceil(left / 1000)} s`;
   const urgent = left < 10000 && S.phase !== 'reveal';
@@ -855,7 +1198,7 @@ function renderSide() {
       add(`
         <div class="action-hint">
           ${t('demoYou', { used: S.demo.used, bid: S.demo.bid })}<br />
-          ${t('demoHow', { n: S.robotIds.length })}
+          ${isTouch() ? t('demoHowTouch') : t('demoHow', { n: S.robotIds.length })}
         </div>
         <div class="row">
           <button id="undoBtn" ${S.demo.used ? '' : 'disabled'}>${t('undoMove')}</button>
@@ -950,7 +1293,9 @@ const themeSel = $('themeSel');
 function syncThemeSelect() {
   themeSel.innerHTML = themeList
     .map((x) => {
-      const label = x.labelKey ? t(x.labelKey) : x.label;
+      // Ein Design darf seinen Namen je Sprache mitbringen.
+      const named = x.label && typeof x.label === 'object' ? x.label[lang] || x.label.en || x.label.de || x.id : x.label;
+      const label = x.labelKey ? t(x.labelKey) : named;
       return `<option value="${x.id}"${x.id === theme ? ' selected' : ''}>${escapeHtml(label)}</option>`;
     })
     .join('');
@@ -1017,7 +1362,8 @@ function enter(code) {
   connect(code ? { code, name } : { name });
 }
 
-loadThemeIndex().then(syncThemeSelect);
+const themesReady = loadThemeIndex().then(syncThemeSelect);
+window.rrThemesReady = themesReady;
 
 $('createBtn').onclick = () => enter(null);
 $('joinBtn').onclick = () => {
@@ -1032,3 +1378,42 @@ $('codeInput').addEventListener('keydown', (e) => e.key === 'Enter' && $('joinBt
 $('nameInput').addEventListener('keydown', (e) => e.key === 'Enter' && $('createBtn').click());
 
 requestAnimationFrame(loop);
+
+// Lesender Zugang zum Zustand. Nicht für die Oberfläche, sondern zum
+// Nachsehen in der Browserkonsole — und damit Tests die Wirkung einer
+// Fingerbewegung prüfen können, statt Pixel zu vergleichen.
+window.rr = {
+  get state() {
+    return S;
+  },
+  get board() {
+    return board;
+  },
+  get selected() {
+    return selected;
+  },
+  get robots() {
+    return robotPositions();
+  },
+  /** Wie ein Tipp an dieser Stelle gedeutet würde — zum Nachvollziehen. */
+  tapAt: (x, y) => interpretTap(x, y),
+  /** Lässt sich die Wartezeit gerade abkürzen (allein am Tisch)? */
+  get canSkip() {
+    return canSkip();
+  },
+  /** Erreichbare Felder des gewählten Roboters. */
+  get reachable() {
+    return selected === null ? [] : destinations(selected);
+  },
+  /** Geladene Bilder des aktuellen Designs — zum Nachsehen von außen. */
+  get art() {
+    return A();
+  },
+  get themes() {
+    return themeList.map((x) => x.id);
+  },
+  /** Schichten des plastischen Designs und wie oft sie gebaut wurden. */
+  get relief() {
+    return { built: reliefCache?.built ?? null, builds: buildRelief.count || 0 };
+  },
+};

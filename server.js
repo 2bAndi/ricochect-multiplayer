@@ -194,6 +194,139 @@ async function learn(req, res) {
   }
 }
 
+// --- Design aus einer Aufnahme ----------------------------------------------
+//
+// Der Browser zerlegt das Foto (public/theme-from-photo.js) und schickt
+// fertige Bilder. Hier wird daraus ein Ordner unter public/themes/ — mehr
+// nicht. Die theme.json schreibt der Server selbst aus geprüften Feldern
+// zusammen: Was der Browser schickt, ist nie ein Grund, beliebiges JSON auf
+// die Platte zu legen.
+
+const THEME_NAME_MAX = 40;
+const THEME_FILE_MAX = 6 * 1024 * 1024;
+const COLOR_RE = /^#[0-9a-f]{6}$/i;
+const FILE_RE = /^[a-z0-9][a-z0-9.-]{0,60}\.png$/;
+
+/** "Mein Brett" -> "mein-brett" */
+function slugify(name) {
+  const s = String(name || '')
+    .toLowerCase()
+    .replace(/ä/g, 'ae')
+    .replace(/ö/g, 'oe')
+    .replace(/ü/g, 'ue')
+    .replace(/ß/g, 'ss')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, THEME_NAME_MAX);
+  return s || 'foto';
+}
+
+const colorOrNull = (v) => (COLOR_RE.test(String(v || '')) ? String(v).toLowerCase() : null);
+
+/** Nur Dateinamen durchlassen, die auch mitgeschickt wurden. */
+function pickAssets(assets, have) {
+  const out = {};
+  const file = (v) => (typeof v === 'string' && FILE_RE.test(v) && have.has(v) ? v : null);
+  if (file(assets.board)) out.board = assets.board;
+  if (file(assets.center)) out.center = assets.center;
+  if (file(assets.wall)) out.wall = assets.wall;
+
+  const symbols = {};
+  for (const [symbol, entry] of Object.entries(assets.symbols || {})) {
+    if (!/^[a-z]{1,16}$/.test(symbol)) continue;
+    if (typeof entry === 'string') {
+      if (file(entry)) symbols[symbol] = entry;
+      continue;
+    }
+    const byColor = {};
+    for (const [color, f] of Object.entries(entry || {})) {
+      if (!/^[a-z]{1,10}$/.test(color)) continue;
+      if (file(f)) byColor[color] = f;
+    }
+    if (Object.keys(byColor).length) symbols[symbol] = byColor;
+  }
+  if (Object.keys(symbols).length) out.symbols = symbols;
+
+  const robots = {};
+  for (const [color, f] of Object.entries(assets.robots || {})) {
+    if (!/^[a-z]{1,10}$/.test(color)) continue;
+    if (file(f)) robots[color] = f;
+  }
+  if (Object.keys(robots).length) out.robots = robots;
+  return out;
+}
+
+async function saveTheme(req, res) {
+  if (req.method !== 'POST') return json(res, 405, { error: 'Nur POST' });
+  try {
+    const body = JSON.parse(await readBody(req));
+    const name = String(body.name || '').slice(0, THEME_NAME_MAX).trim() || 'Mein Brett';
+    const id = slugify(body.id || name);
+    const dir = path.join(THEMES_DIR, id);
+
+    // Von Hand gebaute Designs nicht überschreiben. Ein zweites Foto desselben
+    // Bretts darf das eigene Design aber ersetzen — sonst sammeln sich
+    // "mein-brett-2", "mein-brett-3" an.
+    const existing = readJson(path.join(dir, 'theme.json'), null);
+    if (existing && !existing.fromPhoto) {
+      return json(res, 409, { error: `Design "${id}" gibt es schon und stammt nicht aus einem Foto` });
+    }
+
+    const entries = Object.entries(body.files || {});
+    if (!entries.length) return json(res, 400, { error: 'Keine Bilder dabei' });
+    if (entries.length > 32) return json(res, 400, { error: 'Zu viele Bilder' });
+
+    const images = [];
+    for (const [file, dataUrl] of entries) {
+      if (!FILE_RE.test(file)) return json(res, 400, { error: `Unzulässiger Dateiname: ${file}` });
+      const m = String(dataUrl || '').match(/^data:image\/png;base64,([A-Za-z0-9+/=]+)$/);
+      if (!m) return json(res, 400, { error: `Keine PNG-Daten: ${file}` });
+      const buf = Buffer.from(m[1], 'base64');
+      if (buf.length > THEME_FILE_MAX) return json(res, 400, { error: `Bild zu groß: ${file}` });
+      // Magische Zahl prüfen: Die Endung allein sagt nichts.
+      if (buf.length < 8 || buf.readUInt32BE(0) !== 0x89504e47) return json(res, 400, { error: `Kein PNG: ${file}` });
+      images.push([file, buf]);
+    }
+
+    const have = new Set(images.map(([f]) => f));
+    const assets = pickAssets(body.assets || {}, have);
+    const target = {};
+    for (const [color, v] of Object.entries(body.palette?.target || {})) {
+      const c = colorOrNull(v);
+      if (c && /^[a-z]{1,10}$/.test(color)) target[color] = c;
+    }
+    const palette = {};
+    for (const key of ['bg', 'bgEdge', 'grid', 'wall', 'center']) {
+      const c = colorOrNull(body.palette?.[key]);
+      if (c) palette[key] = c;
+    }
+    if (Object.keys(target).length) palette.target = target;
+
+    const manifest = {
+      name,
+      fromPhoto: true,
+      created: new Date().toISOString(),
+      setId: /^[a-z0-9-]{1,40}$/.test(String(body.setId || '')) ? String(body.setId) : undefined,
+      palette,
+      assets,
+      options: { drawGrid: body.drawGrid === false ? false : undefined },
+    };
+
+    fs.mkdirSync(dir, { recursive: true });
+    // Alte Bilder desselben Designs weg, sonst bleiben Zeichen stehen, die im
+    // neuen Foto gar nicht mehr vorkommen.
+    for (const old of fs.readdirSync(dir)) {
+      if (old.endsWith('.png')) fs.unlinkSync(path.join(dir, old));
+    }
+    for (const [file, buf] of images) fs.writeFileSync(path.join(dir, file), buf);
+    fs.writeFileSync(path.join(dir, 'theme.json'), JSON.stringify(manifest, null, 1));
+
+    return json(res, 200, { id, name, files: images.length });
+  } catch (err) {
+    return json(res, 400, { error: String(err.message || err) });
+  }
+}
+
 // --- KI-Auswertung ----------------------------------------------------------
 //
 // Der Browser schickt Bildausschnitte, der Server fragt das Modell. Der
@@ -279,6 +412,7 @@ const server = createServer((req, res) => {
   if (url.pathname === '/api/ai-scan') return void aiScan(req, res);
   if (url.pathname === '/api/boardsets') return json(res, 200, loadSets());
   if (url.pathname === '/api/learn') return void learn(req, res);
+  if (url.pathname === '/api/theme') return void saveTheme(req, res);
   let file = url.pathname === '/' ? '/index.html' : url.pathname;
   const clean = path.normalize(file).replace(/^(\.\.[/\\])+/, '');
 
@@ -442,6 +576,10 @@ function handle(ws, msg) {
 
     case 'giveup':
       error = room.giveUp(ws.playerId);
+      break;
+
+    case 'skip':
+      error = room.skipWait(ws.playerId);
       break;
 
     case 'chat': {

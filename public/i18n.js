@@ -76,6 +76,7 @@ const de = {
   // Vorführung
   demoYou: 'Du führst vor: <b>{used} / {bid}</b> Zügen verbraucht.',
   demoHow: 'Roboter anklicken (oder Taste 1–{n}), dann Pfeiltasten oder Zielfeld anklicken.',
+  demoHowTouch: 'Roboter antippen, dann in die Nähe seines Zielfelds tippen — oder vom Roboter aus in die Richtung wischen.',
   undoMove: 'Zug zurück',
   giveUp: 'Aufgeben',
   demoOther: '<b>{name}</b> führt vor — {used} von {bid} Zügen.',
@@ -86,7 +87,7 @@ const de = {
   revealWinner: '<b>{name}</b> löst es in {n} {moves}',
   revealPerfect: ' — das war das Optimum!',
   revealOptimum: 'Kürzeste mögliche Lösung: <b>{n} {moves}</b>',
-  playbackPos: ' — Zug {i} von {n}',
+  playbackPos: ' — Zug {i} von {n}, Durchgang {run} von {runs}',
   newGame: 'Neues Spiel',
 
   // Zähleinheiten
@@ -147,6 +148,8 @@ const de = {
   errNoEffect: 'Dieser Zug bewirkt nichts.',
   errNothingToUndo: 'Nichts zurückzunehmen.',
   errNotPossible: 'Nicht möglich.',
+  errSkipSolo: 'Abkürzen geht nur, wenn du allein spielst.',
+  skipHint: '⏭ abkürzen',
 
   // Scan-Seite
   scanTitle: 'Brett scannen',
@@ -185,6 +188,12 @@ const de = {
   scanAiNoChange: 'Die KI bestätigt die Erkennung.',
   scanAiChanged: 'Die KI hat {n} korrigiert.',
   scanAiError: 'KI-Auswertung fehlgeschlagen: {error}',
+  scanSaveTheme: 'Als Design speichern',
+  scanThemeWorking: 'Design wird gebaut …',
+  scanThemeSaved: 'Design „{name}“ gespeichert — im Spiel unter Design wählbar.',
+  scanThemeFailed: 'Design konnte nicht gespeichert werden: {error}',
+  scanThemeHint: 'Aus dem Foto werden Kacheln, Zeichen und Figuren herausgeschnitten. Am besten taugt eine Aufnahme ohne Figuren, von oben und gleichmäßig beleuchtet.',
+  scanThemeName: 'Name des Designs',
   scanVortex: 'Wirbel',
   scanQuality: 'Raster {q}',
   scanTapTarget: 'Zielfeld antippen, um die Lösung zu sehen.',
@@ -250,6 +259,7 @@ const en = {
 
   demoYou: "You're demonstrating: <b>{used} / {bid}</b> moves used.",
   demoHow: 'Click a robot (or press 1–{n}), then use the arrow keys or click the destination.',
+  demoHowTouch: 'Tap a robot, then tap near its destination — or swipe from the robot in that direction.',
   undoMove: 'Undo move',
   giveUp: 'Give up',
   demoOther: '<b>{name}</b> is demonstrating — {used} of {bid} moves.',
@@ -259,7 +269,7 @@ const en = {
   revealWinner: '<b>{name}</b> solves it in {n} {moves}',
   revealPerfect: ' — that was the optimum!',
   revealOptimum: 'Shortest possible solution: <b>{n} {moves}</b>',
-  playbackPos: ' — move {i} of {n}',
+  playbackPos: ' — move {i} of {n}, run {run} of {runs}',
   newGame: 'New game',
 
   move_one: 'move',
@@ -316,6 +326,8 @@ const en = {
   errNoEffect: 'That move does nothing.',
   errNothingToUndo: 'Nothing to undo.',
   errNotPossible: 'Not possible.',
+  errSkipSolo: 'You can only skip ahead when playing alone.',
+  skipHint: '⏭ skip',
 
   // Scan page
   scanTitle: 'Scan board',
@@ -354,6 +366,12 @@ const en = {
   scanAiNoChange: 'The AI confirms the reading.',
   scanAiChanged: 'The AI corrected {n}.',
   scanAiError: 'AI analysis failed: {error}',
+  scanSaveTheme: 'Save as design',
+  scanThemeWorking: 'Building the design …',
+  scanThemeSaved: 'Design "{name}" saved — pick it under Design in the game.',
+  scanThemeFailed: 'Could not save the design: {error}',
+  scanThemeHint: 'Tiles, symbols and robots are cut out of the photo. A shot without robots, taken from straight above in even light, works best.',
+  scanThemeName: 'Name of the design',
   scanVortex: 'Vortex',
   scanQuality: 'Grid {q}',
   scanTapTarget: 'Tap a target to see its solution.',
@@ -419,6 +437,7 @@ const da = {
 
   demoYou: 'Du viser: <b>{used} / {bid}</b> træk brugt.',
   demoHow: 'Klik på en robot (eller tryk 1–{n}), og brug så piletasterne eller klik på målfeltet.',
+  demoHowTouch: 'Tryk på en robot, og tryk så i nærheden af dens målfelt — eller stryg fra robotten i den retning.',
   undoMove: 'Fortryd træk',
   giveUp: 'Giv op',
   demoOther: '<b>{name}</b> viser — {used} af {bid} træk.',
@@ -428,7 +447,7 @@ const da = {
   revealWinner: '<b>{name}</b> løser den på {n} {moves}',
   revealPerfect: ' — det var optimum!',
   revealOptimum: 'Korteste mulige løsning: <b>{n} {moves}</b>',
-  playbackPos: ' — træk {i} af {n}',
+  playbackPos: ' — træk {i} af {n}, gennemgang {run} af {runs}',
   newGame: 'Nyt spil',
 
   move_one: 'træk',
@@ -485,6 +504,8 @@ const da = {
   errNoEffect: 'Det træk gør ingenting.',
   errNothingToUndo: 'Der er intet at fortryde.',
   errNotPossible: 'Ikke muligt.',
+  errSkipSolo: 'Du kan kun springe frem, når du spiller alene.',
+  skipHint: '⏭ spring frem',
 
   // Scanside
   scanTitle: 'Scan brættet',
@@ -523,6 +544,12 @@ const da = {
   scanAiNoChange: 'AI bekræfter aflæsningen.',
   scanAiChanged: 'AI rettede {n}.',
   scanAiError: 'AI-analysen mislykkedes: {error}',
+  scanSaveTheme: 'Gem som design',
+  scanThemeWorking: 'Designet bygges …',
+  scanThemeSaved: 'Designet "{name}" er gemt — vælg det under Design i spillet.',
+  scanThemeFailed: 'Designet kunne ikke gemmes: {error}',
+  scanThemeHint: 'Fliser, symboler og brikker klippes ud af fotoet. Et billede uden brikker, taget lige oppefra i jævnt lys, virker bedst.',
+  scanThemeName: 'Designets navn',
   scanVortex: 'Hvirvel',
   scanQuality: 'Gitter {q}',
   scanTapTarget: 'Tryk på et målfelt for at se løsningen.',

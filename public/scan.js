@@ -11,7 +11,9 @@ import { recognize, ROBOT_COLORS, loadBoardSets, useProfile, submitLearning } fr
 import { SIZE } from './vision.js';
 import { drawSymbol, drawGenAILab, roundRect, drawDiagonal } from './draw-bits.js';
 import * as ai from './ai-scan.js';
+import { buildTheme } from './theme-from-photo.js';
 import { slide, occupancy, DIAG_COLORS } from '/src/board.js';
+import { PLAYBACK } from '/src/playback.js';
 
 const $ = (id) => document.getElementById(id);
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -495,6 +497,50 @@ canvas.addEventListener('click', (e) => {
   drawBoard();
 });
 
+// --- Design aus der Aufnahme --------------------------------------------------
+//
+// Nicht das Foto wird Untergrund — aus ihm werden Kacheln, Zeichen und Figuren
+// herausgeschnitten (siehe theme-from-photo.js). Nur so passt das Design zu
+// jeder Auslage und nicht bloß zu der, die gerade fotografiert wurde.
+
+async function saveTheme() {
+  if (!result || !capturedCanvas) return;
+  const btn = $('themeBtn');
+  const before = btn.textContent;
+  const vorschlag = localStorage.getItem('rr.themeName') || t('scanThemeName');
+  const name = prompt(t('scanThemeName'), vorschlag);
+  if (name === null) return;
+
+  btn.disabled = true;
+  btn.textContent = t('scanThemeWorking');
+  setStatus(t('scanThemeWorking'));
+  try {
+    // Mit den bestätigten Figuren arbeiten, nicht mit der Rohkennung: Wer von
+    // Hand nachgebessert hat, will auch das freigestellt haben.
+    const theme = buildTheme(capturedCanvas, { ...result, robots }, { name: name.trim() || 'Mein Brett' });
+    const res = await fetch('/api/theme', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        name: theme.name,
+        setId: result.setId,
+        palette: theme.palette,
+        assets: theme.assets,
+        files: theme.files,
+      }),
+    });
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(out.error || `HTTP ${res.status}`);
+    localStorage.setItem('rr.themeName', theme.name);
+    setStatus(t('scanThemeSaved', { name: out.name || theme.name }), 'good');
+  } catch (err) {
+    setStatus(t('scanThemeFailed', { error: String(err.message || err) }), 'warn');
+  } finally {
+    btn.textContent = before;
+    btn.disabled = false;
+  }
+}
+
 // --- KI-Nachprüfung ----------------------------------------------------------
 
 async function updateAiButton() {
@@ -675,37 +721,48 @@ function renderSolutions() {
 
 function startPlayback(solution) {
   if (!solution.moves) return;
+  const from = ALL_ROBOTS.map((c) => robots[c]);
   playback = {
     target: solution.cell,
-    robots: ALL_ROBOTS.map((c) => robots[c]),
+    from,
+    robots: from.slice(),
     moves: solution.moves,
     i: 0,
+    run: 1,
     next: performance.now() + 450,
   };
   setStatus(`${solution.length} ${moveWord(solution.length)}`, 'good');
   requestAnimationFrame(stepPlayback);
 }
 
+// Wie im Spiel läuft die Lösung PLAYBACK.runs-mal; nach jedem Durchgang bleibt
+// die Endstellung kurz stehen, danach geht es zurück in die gescannte Stellung.
 function stepPlayback(now) {
-  if (!playback) return;
-  if (now >= playback.next) {
-    if (playback.i >= playback.moves.length) {
-      // Am Ende die Stellung stehen lassen, damit man das Ergebnis sieht.
-      playback.done = true;
+  const pb = playback;
+  if (!pb) return;
+  if (now >= pb.next) {
+    if (pb.i >= pb.moves.length) {
+      if (pb.run >= PLAYBACK.runs) {
+        playback = null;
+        drawBoard();
+        return;
+      }
+      pb.run++;
+      pb.robots = pb.from.slice();
+      pb.i = 0;
+      pb.next = now + 700;
     } else {
-      const [robot, dir] = playback.moves[playback.i];
-      const occ = occupancy(playback.robots.filter((_, k) => k !== robot));
-      playback.robots[robot] = slide(result.board, occ, playback.robots[robot], dir, ALL_ROBOTS[robot]);
-      playback.i++;
-      playback.next = now + 450;
+      const [robot, dir] = pb.moves[pb.i];
+      const occ = occupancy(pb.robots.filter((_, k) => k !== robot));
+      pb.robots[robot] = slide(result.board, occ, pb.robots[robot], dir, ALL_ROBOTS[robot]);
+      pb.i++;
+      // Nach dem letzten Zug die Endstellung stehen lassen, damit man das Ergebnis sieht.
+      pb.next = now + (pb.i < pb.moves.length ? 450 : 1600);
     }
   }
   drawBoard();
-  if (!playback.done) requestAnimationFrame(stepPlayback);
-  else setTimeout(() => {
-    playback = null;
-    drawBoard();
-  }, 1600);
+  // Wurde inzwischen eine andere Lösung gestartet, hat die ihre eigene Schleife.
+  if (playback === pb) requestAnimationFrame(stepPlayback);
 }
 
 // --- Datei-Rückfall ---------------------------------------------------------------
@@ -750,6 +807,7 @@ $('startBtn').onclick = startCamera;
 $('fileInput').onchange = (e) => e.target.files?.[0] && loadFile(e.target.files[0]);
 $('solveBtn').onclick = solve;
 $('aiBtn').onclick = runAi;
+$('themeBtn').onclick = saveTheme;
 $('rescanBtn').onclick = () => {
   result = null;
   robots = null;

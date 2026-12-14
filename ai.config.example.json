@@ -15,6 +15,22 @@
     "  claude-fable-5-2    am staerksten, am teuersten"
   ],
 
+  "_ohne_schluessel_in_der_datei": [
+    "Steht ANTHROPIC_API_KEY schon als Umgebungsvariable im System (z.B. aus",
+    "einem anderen Projekt), dann apiKey hier einfach WEGLASSEN - die",
+    "Umgebungsvariable hat Vorrang. Dann steht nirgends ein zweites Mal ein",
+    "Schluessel herum, der veralten oder auffliegen kann."
+  ],
+
+  "_gemini": {
+    "provider": "openai-compatible",
+    "baseUrl": "https://generativelanguage.googleapis.com/v1beta/openai",
+    "chatPath": "/chat/completions",
+    "model": "<Gemini-Modell mit Bildeingabe>",
+    "apiKey": "<Google-AI-Studio-Schluessel>",
+    "_hinweis": "Google bietet eine OpenAI-kompatible Schicht an, sie liegt aber nicht unter /v1 - daher chatPath."
+  },
+
   "_lokale_alternative": {
     "provider": "openai-compatible",
     "baseUrl": "http://localhost:11434",

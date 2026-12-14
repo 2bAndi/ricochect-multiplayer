@@ -141,12 +141,44 @@ verloren — die Roboter springen zurück und der nächsthöhere Bieter darf ran
 gelandet sind; das ist die Ausgangsstellung der nächsten Runde. Wer das Ziel
 erreicht, bekommt das Plättchen. Nach 17 Plättchen gewinnt, wer die meisten hat.
 
+**Auflösung.** Nach jeder Runde wird die kürzeste Lösung **zweimal** vollständig
+vorgeführt; der Zähler zeigt Zug und Durchgang. Die Auflösung dauert dafür so
+lange wie nötig (mindestens 9 s, bei sieben Zügen rund 16 s). Den Zeitplan
+teilen sich Server und Client in `src/playback.js` — dort lässt sich auch die
+Zahl der Durchgänge ändern.
+
 **Der silberne Roboter** ist ein reiner Prellbock — er hat keine eigenen Ziele.
 Nur beim **Wirbel** (mehrfarbiges Plättchen) darf auch er das Ziel besetzen. In
 der Lobby lässt er sich abschalten; ohne ihn sind die Aufgaben etwas
 übersichtlicher.
 
 Tastenkürzel: `1`–`5` Roboter wählen · `↑ → ↓ ←` oder `WASD` ziehen.
+
+**Am Handy.** Ein Feld ist auf einem Telefon rund 22 Pixel breit, eine
+Fingerkuppe rund 45 — genaues Treffen ist damit keine Frage der Übung, sondern
+unmöglich. Muss es aber auch nicht sein: Gemeint sein können nur die Roboter
+und, sobald einer gewählt ist, seine höchstens vier Zielfelder. Ein Tipp gilt
+deshalb dem **nächstgelegenen** dieser Kandidaten, auch wenn er ein, zwei
+Felder danebenliegt (bis 3,5 Felder).
+
+* Ein Tipp **in die Nähe** eines Roboters wählt ihn aus; derselbe noch einmal
+  hebt die Auswahl wieder auf.
+* Ein Tipp **in die Nähe eines Zielfelds** zieht ihn dorthin. Schon beim
+  Aufsetzen füllt sich das gemeinte Zielfeld; wer danebenliegt, lässt den
+  Finger hinübergleiten — gezogen wird erst beim Loslassen.
+* Ein **Wischer** vom Roboter aus zieht ihn in diese Richtung; die Richtung
+  muss man nur andeuten.
+
+Die Grenze zwischen zwei Kandidaten liegt immer genau in ihrer Mitte. Liegen
+die Ziele weit auseinander — der Normalfall —, ist die Trefferfläche riesig;
+nur wo zwei eng beieinander liegen, muss man genauer tippen. Die früheren
+Pfeilknöpfe unter dem Brett sind entfallen. Geprüft wird das in
+`test/touch-test.js` auf Telefongröße.
+
+**Allein spielen.** Wer allein am Tisch sitzt, muss nicht warten: Ein Klick
+(oder Tipp) auf den Zeitbalken beendet die laufende Sanduhr bzw. die
+Auflösung sofort. Mit Mitspielern geht das nicht, und die Vorführzeit lässt
+sich nie abkürzen (dafür gibt es „Aufgeben“).
 
 ---
 
@@ -180,12 +212,15 @@ src/quadrants.js     die acht Original-Quadrantenseiten als Daten
 src/board.js         Zusammenlegen der Bretter, Wände, Rutschlogik
 src/solver.js        Optimal-Solver
 src/game.js          Zustandsautomat einer Partie (Phasen, Gebote, Punkte)
+src/playback.js      Zeitplan der Lösungsvorführung (Server und Client)
 public/              Client: HTML, CSS, JS — kein Build
 public/i18n.js       alle sichtbaren Texte, drei Sprachen
 test/i18n-test.js    Vollständigkeit der Sprachdateien
 test/board-test.js   Quadrantendaten und alle 384 Anordnungen
 test/test.js         Solver gegen naive Referenz
 test/e2e.js          zwei simulierte Clients spielen komplette Runden
+test/skip-test.js    Abkürzen der Wartezeit nur allein am Tisch
+test/playback-test.js Lösung läuft in der Auflösung zweimal (Browser)
 ```
 
 **Der Server ist autoritativ.** Fristen, Gebotsregeln, Zugprüfung und das
@@ -278,7 +313,110 @@ gezeichnete Darstellung zurück, man kann sich also Datei für Datei vorarbeiten
 gegen Farbsäume) und schneidet auf den sichtbaren Inhalt zu, damit auch
 großzügig gerahmte Generierungen ohne Nachbearbeitung passen.
 
+Jedes Zeichen darf auch **je Farbe** eine eigene Datei bekommen:
+
+```json
+"symbols": { "circle": { "red": "kreis-rot.png", "blue": "kreis-blau.png" } }
+```
+
+Eine einzelne Datei je Zeichen (mit `options.symbolTint`) bleibt wie bisher
+möglich. Die Schreibweise je Farbe brauchen Designs aus einem Foto — auf einem
+echten Brett ist derselbe Kreis vier Mal gedruckt, und jeder sieht ein bisschen
+anders aus.
+
 Vollständige Anleitung samt fertiger Prompts: **`public/themes/README.md`**.
+
+### Plastische Designs
+
+Zwei Designs — **Sandstein (3D)** und **Schiefer (3D)** — zeichnen die Mauern
+als Körper: Deckfläche, zwei Seitenflächen, Schlagschatten, dazu gefaste
+Bodenplatten und Spielsteine mit Höhe. Beide bestehen nur aus einer
+`theme.json`; ein weiteres Brett ist eine kopierte Datei mit anderen Farben.
+Jedes vorhandene Design wird mit `"relief": true` in den Optionen plastisch,
+auch eines aus einem Foto.
+
+Technisch ist es eine Schrägprojektion (`public/relief.js`): Jede Höhe wird als
+Versatz nach links oben gezeichnet. **Der Fuß jeder Mauer bleibt exakt auf der
+Feldgrenze aus den Spieldaten** — verschoben wird nur, was Höhe hat. Die
+Trennung von Geometrie und Material gilt also weiter, nur diesmal mit Tiefe.
+
+Drei Dinge daran waren nicht offensichtlich:
+
+**Mauern werden in Pfosten und Mauerstücke zerlegt, bevor gezeichnet wird.** An
+einer Ecke stoßen zwei Mauern aneinander, und jede hätte dort eine
+Seitenfläche, die in Wirklichkeit im Inneren der anderen steckt. Als ganze
+Quader gezeichnet, malt je nach Reihenfolge eine dieser inneren Flächen über
+eine äußere — und keine Reihenfolge macht beide Eckformen richtig. Mit Stücken
+lässt sich für jede Fläche nachsehen, ob daneben schon etwas steht; gezeichnet
+wird nur, was wirklich außen liegt.
+
+**Roboter stehen hinter Mauern, nicht auf ihnen.** Der Blick kommt von rechts
+unten: Was an der Süd- oder Ostkante eines Feldes steht, steht vor dem Roboter.
+Die Roboter werden von hinten nach vorn gezeichnet, und nach jedem wird der
+Streifen an seiner Süd- und Ostkante noch einmal aus der fertigen Mauerschicht
+darübergelegt. Kopiert statt neu gezeichnet, weil sich die Mauern in der
+Schicht schon gegenseitig richtig verdecken.
+
+**Schatten in einem einzigen Pfad.** Sie sind halb durchsichtig; einzeln
+gefüllt würde jede Überlappung doppelt abdunkeln, und jede Ecke sähe aus wie
+ein Fleck.
+
+Boden, Schatten und Mauern liegen als drei fertige Schichten vor und werden
+einmal je Brett und Größe gebaut, nicht bei jedem Bild.
+
+`test/relief-test.js` prüft, worauf es ankommt: Über jeder Mauerkante der
+Spieldaten liegt im Bild eine Deckfläche, über jeder freien Kante keine, alle
+Feldmitten bleiben frei — auf Rechner- und Telefongröße.
+
+### Design aus einem Foto
+
+Auf der Scan-Seite macht **„Als Design speichern"** aus der Aufnahme ein
+Design: Das Spiel sieht danach aus wie das Brett auf dem Tisch.
+
+Das Foto wird dafür **zerlegt, nicht aufgeklebt**. Der naheliegende Weg — das
+entzerrte Foto als Untergrund — geht schief: Auf dem Foto stehen Wände, Ziele
+und Figuren an *ihren* Stellen, das Spiel würfelt die Plättchen aber jede Runde
+neu. Man bekäme also falsche Wände unter den richtigen. Stattdessen
+(`public/theme-from-photo.js`):
+
+| Teil | Woher |
+| --- | --- |
+| Untergrund | aus leeren Feldern gekachelt (keine Wand, kein Ziel, keine Figur, nicht am Rand, nicht im Mittelstück), gespiegelt nach Lage, damit die Schraffur nicht in Reihen durchläuft |
+| Zeichen | jedes der 16 Ziele einzeln freigestellt, dazu der Wirbel — je Farbe getrennt |
+| Figuren | die fünf erkannten Felder, freigestellt |
+| Mittelstück | der Ausschnitt 8×8 bis 9×9 |
+| Farben | am Aufdruck gemessen |
+
+Zwei Dinge daran waren nicht offensichtlich:
+
+**Freigestellt wird über den Feldkern, nicht über das ganze Feld.** Der Rand
+eines Feldes ist auf dem echten Brett keine Kachelfläche, sondern Fuge,
+Schatten und womöglich eine Wand — alles weit weg von der Kachelfarbe. Der
+erste Anlauf maß über das ganze Feld, behielt genau diesen Rahmen und lieferte
+volle Kästchen statt Zeichen.
+
+**Die Farbe wird aus den kräftigsten Bildpunkten gemittelt, nicht aus der
+Feldmitte** — und von den vier Vorkommen einer Farbe zählt die kräftigste
+Messung. Ein Zeichen füllt sein Feld nicht aus; der Mittelwert über die Mitte
+ist zu zwei Dritteln Kachel. Am echten Foto kam Grün so bei 49 Grad heraus
+statt bei 78. Mit der Messung über die kräftigsten Punkte trifft die Palette
+die Farbtöne des Bretts auf wenige Grad genau (358 / 45 / 76 / 223).
+
+Gespeichert wird über `POST /api/theme`; der Server legt
+`public/themes/<name>/` an und schreibt die `theme.json` **selbst** aus
+geprüften Feldern — was der Browser schickt, ist nie ein Grund, beliebiges JSON
+auf die Platte zu legen. Ein von Hand gebautes Design wird nicht überschrieben
+(HTTP 409); ein eigenes Fotodesign darf ein zweites Foto ersetzen.
+
+Am besten taugt eine Aufnahme **ohne Figuren**, von oben, gleichmäßig
+beleuchtet. Mit Figuren klappt es auch — deren Felder werden nur nicht als
+Kachel verwendet.
+
+Geprüft wird das an einem echten Foto (`test/theme-test.js`): Kacheln ohne
+bunte Felder, jedes Zeichen auf das Zeichen beschnitten, Farbtöne im erwarteten
+Bereich, und am Ende, ob das Spiel das Design auch lädt. Zum Ansehen:
+`node test/fixtures/design-ansehen.mjs` legt das entzerrte Brett und einen
+Streifen aller Zielfelder samt Freistellung in `/tmp`.
 
 ---
 
@@ -622,6 +760,9 @@ node test/diagonal-test.js # Zugregeln auf Brettern mit Schrägen
 node test/photo-test.js  # Erkennung an zwei ECHTEN Fotos desselben Bretts
 node test/vision-test.js # Bildauswertung an künstlichen Brettfotos
 node test/scan-e2e.js    # Scan-Seite mit vorgetäuschter Kamera, vom Auslösen bis zur Lösung
+node test/touch-test.js  # Fingersteuerung auf Telefongröße: ungenau tippen, wischen
+node test/theme-test.js  # Design aus einem echten Foto bauen, speichern, im Spiel laden
+node test/relief-test.js # plastische Designs: steht jede Mauer im Bild, wo sie in den Daten steht?
 node test/test.js        # Solver gegen eine dumme Referenz (~7 min)
 ```
 
@@ -645,6 +786,16 @@ keine eingemauerte Zelle.
 mit einer bewusst dummen Referenz-Breitensuche und spielt jede gelieferte
 Zugfolge nach.
 
+
+`test/touch-test.js` tippt auf einem Telefonbildschirm (412 Pixel breit, rund
+22 Pixel je Feld) ausdrücklich **daneben** und prüft, dass trotzdem das
+Gemeinte passiert. Eine Steuerung, die genaues Treffen verlangt, ist auf einem
+Handy nicht „etwas fummelig", sondern verlangt mehr, als ein Finger kann.
+
+`test/theme-test.js` baut aus einem echten Foto ein Design und misst am
+Ergebnis nach: keine bunten Felder im gekachelten Untergrund, jedes Zeichen auf
+das Zeichen beschnitten, Farbtöne im Bereich der am echten Brett gemessenen
+Werte — und zum Schluss, ob das Spiel das gespeicherte Design lädt.
 
 `test/fingerprint-test.js` prüft die Brett-Erkennung gegen alle 384
 Anordnungen, mit absichtlich gestörten Beobachtungen: verdeckte Ziele,
