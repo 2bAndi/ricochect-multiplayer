@@ -719,6 +719,8 @@ function renderSolutions() {
 
 // --- Vorführen ------------------------------------------------------------------
 
+const STEP_MS = 675; // Abstand zwischen zwei Zügen der Vorführung (war 450 — um 50 % verlangsamt)
+
 function startPlayback(solution) {
   if (!solution.moves) return;
   const from = ALL_ROBOTS.map((c) => robots[c]);
@@ -729,7 +731,7 @@ function startPlayback(solution) {
     moves: solution.moves,
     i: 0,
     run: 1,
-    next: performance.now() + 450,
+    next: performance.now() + STEP_MS,
   };
   setStatus(`${solution.length} ${moveWord(solution.length)}`, 'good');
   requestAnimationFrame(stepPlayback);
@@ -757,7 +759,7 @@ function stepPlayback(now) {
       pb.robots[robot] = slide(result.board, occ, pb.robots[robot], dir, ALL_ROBOTS[robot]);
       pb.i++;
       // Nach dem letzten Zug die Endstellung stehen lassen, damit man das Ergebnis sieht.
-      pb.next = now + (pb.i < pb.moves.length ? 450 : 1600);
+      pb.next = now + (pb.i < pb.moves.length ? STEP_MS : 1600);
     }
   }
   drawBoard();

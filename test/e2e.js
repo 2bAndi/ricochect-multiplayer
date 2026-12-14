@@ -143,8 +143,9 @@ for (let round = 0; round < 3; round++) {
     await sleep(60);
   }
 
-  // Jetzt ist Alice dran.
-  const demo2 = await a.until((x) => x.phase === 'demo' && x.demo.playerId === a.id, 'Alice führt vor');
+  // Jetzt ist Alice dran. Bleiben Bobs Zufallszüge wirkungslos, ist sein Gebot
+  // nicht aufgebraucht — dann endet sein Versuch erst nach der Vorführzeit (20 s).
+  const demo2 = await a.until((x) => x.phase === 'demo' && x.demo.playerId === a.id, 'Alice führt vor', 30000);
   if (demo2.robots.join() !== startRobots.join()) fail('Roboter wurden vor dem nächsten Versuch nicht zurückgesetzt');
   else ok('Roboter nach Fehlversuch korrekt zurückgesetzt');
 
@@ -186,7 +187,7 @@ for (let round = 0; round < 3; round++) {
   const alice = rev.players.find((p) => p.id === a.id);
   if (alice.score !== round + 1) fail(`Punktestand falsch: ${alice.score} statt ${round + 1}`);
 
-  await a.until((x) => x.phase !== 'reveal', 'nächste Runde');
+  await a.until((x) => x.phase !== 'reveal', 'nächste Runde', 30000);
 }
 
 // Verlauf muss Ereignisse liefern, keine fertigen Sätze — sonst kann der

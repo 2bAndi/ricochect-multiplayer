@@ -412,6 +412,19 @@ export class Room {
     };
   }
 
+  /**
+   * Das bisher niedrigste Gebot — bei Gleichstand das frühere, wie beim
+   * Vorführen. Steht während des Bietens in der Brettmitte.
+   */
+  bidLeader() {
+    let best = null;
+    for (const p of this.players.values()) {
+      if (p.bid === null) continue;
+      if (!best || p.bid < best.bid || (p.bid === best.bid && p.bidAt < best.bidAt)) best = p;
+    }
+    return best ? { id: best.id, bid: best.bid } : null;
+  }
+
   statePayload() {
     const revealing = this.phase === 'reveal' || this.phase === 'gameover';
     return {
@@ -437,6 +450,7 @@ export class Room {
         connected: p.connected,
       })),
       demo: this.demo ? { playerId: this.demo.playerId, bid: this.demo.bid, used: this.demo.moves.length } : null,
+      bidLeader: this.phase === 'bidding' ? this.bidLeader() : null,
       reveal: revealing ? this.reveal : null,
       log: this.log.slice(-14),
       chat: this.chat.slice(-40),

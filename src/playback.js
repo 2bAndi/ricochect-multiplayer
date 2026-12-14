@@ -9,7 +9,8 @@
 export const PLAYBACK = {
   runs: 2, // so oft wird die Lösung vorgeführt
   leadMs: 1000, // Startstellung stehen lassen vor jedem Durchgang
-  stepMs: 800, // Abstand zwischen zwei Zügen
+  stepMs: 1200, // Abstand zwischen zwei Zügen (war 800 — um 50 % verlangsamt)
+  glide: 0.2, // Rutschen: Anteil der Reststrecke je Bild (Spiel: 0.28) — dauert so rund 1,5-mal so lange
   holdMs: 1800, // Endstellung stehen lassen nach jedem Durchgang
   tailMs: 800, // Luft am Schluss: Netzlaufzeit, kurze Ruhe vor der nächsten Runde
 };

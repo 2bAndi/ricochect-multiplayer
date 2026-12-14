@@ -170,3 +170,124 @@ export function drawDiagonal(g, orient, x, y, u, color) {
   g.stroke();
   g.restore();
 }
+
+// --- Anzeigetafel in der Brettmitte ---------------------------------------------
+//
+// Das Mittelstück ist das einzige Stück Brett, auf dem nie ein Roboter steht —
+// der richtige Ort für das, was gerade zählt: bestes Gebot, wer vorführt, wer
+// gewonnen hat. Auf dem Handy ist es nur rund 45 Pixel groß; deshalb fällt die
+// kleine Überschrift dort weg, und alles andere wird so groß wie möglich.
+
+const TAFEL = {
+  neutral: { bg: '#121927', edge: 'rgba(255,255,255,0.10)', label: '#8f9bb3', big: '#ffffff', small: '#c6cfdf', trophy: '#f2b632' },
+  win: { bg: '#14713f', edge: '#5fe39a', label: '#c8f5da', big: '#ffffff', small: '#e3fbea', trophy: '#ffd34d' },
+};
+
+// Anteile an der Tafelhöhe, bevor die Breite den Text begrenzt.
+const ZEILE = { label: 0.15, icon: 0.34, big: 0.34, small: 0.17 };
+
+/** Pokal, Mittelpunkt (cx, cy), Höhe s. */
+function drawTrophy(g, cx, cy, s, color) {
+  g.save();
+  g.translate(cx, cy);
+  g.scale(s, s);
+  g.fillStyle = color;
+  g.strokeStyle = color;
+  g.lineWidth = 0.07;
+  // Henkel
+  g.beginPath();
+  g.arc(-0.29, -0.22, 0.13, Math.PI * 0.5, Math.PI * 1.5);
+  g.moveTo(0.29, -0.35);
+  g.arc(0.29, -0.22, 0.13, -Math.PI * 0.5, Math.PI * 0.5);
+  g.stroke();
+  // Schale
+  g.beginPath();
+  g.moveTo(-0.33, -0.42);
+  g.lineTo(0.33, -0.42);
+  g.quadraticCurveTo(0.31, 0.08, 0, 0.1);
+  g.quadraticCurveTo(-0.31, 0.08, -0.33, -0.42);
+  g.fill();
+  // Stiel und Sockel
+  g.fillRect(-0.05, 0.08, 0.1, 0.17);
+  roundRect(g, -0.21, 0.24, 0.42, 0.14, 0.04);
+  g.fill();
+  g.restore();
+}
+
+/**
+ * Zeichnet die Tafel. `lines` ist eine Liste aus { role, text } mit role
+ * label | icon | big | small; `tone` ist 'neutral' oder 'win'.
+ *
+ * Für die kleine Tafel (Handy) kann eine Zeile `short` mitbringen — einen
+ * kürzeren Text, der dort lesbar groß wird — oder mit `wide: true` ganz
+ * wegfallen. Die Überschrift (label) fällt dort immer weg.
+ */
+export function drawCenterPanel(g, x, y, size, { lines, tone = 'neutral' }, font = LAB_FONT) {
+  const c = TAFEL[tone] || TAFEL.neutral;
+  const compact = size < 72;
+  const shown = lines
+    .filter((l) => !(compact && (l.role === 'label' || l.wide)))
+    .map((l) => (compact && l.short ? { ...l, text: l.short } : l))
+    .filter((l) => l.text || l.role === 'icon');
+  if (!shown.length) return;
+
+  g.save();
+  const r = size * 0.1;
+  roundRect(g, x, y, size, size, r);
+  g.fillStyle = c.bg;
+  g.fill();
+  if (tone === 'win') {
+    const pulse = 0.5 + 0.5 * Math.sin(Date.now() / 320);
+    g.globalAlpha = 0.45 + 0.55 * pulse;
+  }
+  g.strokeStyle = c.edge;
+  g.lineWidth = Math.max(1, size * (tone === 'win' ? 0.045 : 0.02));
+  roundRect(g, x + g.lineWidth / 2, y + g.lineWidth / 2, size - g.lineWidth, size - g.lineWidth, r);
+  g.stroke();
+  g.globalAlpha = 1;
+
+  // Höhen verteilen: Gewichte auf 86 % der Tafel hochrechnen, dann jede Zeile
+  // so weit verkleinern, dass sie in die Breite passt. Die Überschrift wächst
+  // dabei nicht mit und bleibt immer deutlich kleiner als der Haupttext.
+  const maxW = size * 0.86;
+  const sum = shown.reduce((a, l) => a + ZEILE[l.role], 0);
+  const scale = Math.min(1.6, 0.86 / sum);
+  const weight = { label: 650, big: 800, small: 600 };
+  const fit = (role, text, h) => {
+    g.font = `${weight[role]} 100px ${font}`;
+    const w = g.measureText(text).width || 1;
+    return Math.min(h * 0.86, (100 * maxW) / w);
+  };
+  const rows = shown.map((l) => {
+    if (l.role === 'icon') {
+      const h = ZEILE.icon * scale * size;
+      return { ...l, h, fs: h };
+    }
+    // Die kleine Überschrift in Großbuchstaben — wirkt in dieser Größe ruhiger.
+    if (l.role === 'label') l = { ...l, text: l.text.toUpperCase() };
+    const h = ZEILE[l.role] * (l.role === 'label' ? 1 : scale) * size;
+    return { ...l, fs: fit(l.role, l.text, h) };
+  });
+  const big = rows.find((l) => l.role === 'big');
+  for (const l of rows) {
+    if (l.role === 'label' && big) l.fs = Math.min(l.fs, big.fs * 0.55);
+    if (l.role !== 'icon') l.h = l.fs / 0.86;
+  }
+  const total = rows.reduce((a, l) => a + l.h, 0);
+  let top = y + (size - total) / 2;
+
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  for (const l of rows) {
+    const cy = top + l.h / 2;
+    if (l.role === 'icon') {
+      drawTrophy(g, x + size / 2, cy + l.h * 0.02, l.h * 0.92, c.trophy);
+    } else {
+      g.font = `${weight[l.role]} ${l.fs}px ${font}`;
+      g.fillStyle = c[l.role];
+      g.fillText(l.text, x + size / 2, cy + l.fs * 0.04);
+    }
+    top += l.h;
+  }
+  g.restore();
+}

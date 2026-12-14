@@ -143,7 +143,7 @@ erreicht, bekommt das Plättchen. Nach 17 Plättchen gewinnt, wer die meisten ha
 
 **Auflösung.** Nach jeder Runde wird die kürzeste Lösung **zweimal** vollständig
 vorgeführt; der Zähler zeigt Zug und Durchgang. Die Auflösung dauert dafür so
-lange wie nötig (mindestens 9 s, bei sieben Zügen rund 16 s). Den Zeitplan
+lange wie nötig (mindestens 9 s, bei sieben Zügen rund 21 s). Den Zeitplan
 teilen sich Server und Client in `src/playback.js` — dort lässt sich auch die
 Zahl der Durchgänge ändern.
 
@@ -174,6 +174,14 @@ die Ziele weit auseinander — der Normalfall —, ist die Trefferfläche riesig
 nur wo zwei eng beieinander liegen, muss man genauer tippen. Die früheren
 Pfeilknöpfe unter dem Brett sind entfallen. Geprüft wird das in
 `test/touch-test.js` auf Telefongröße.
+
+**Anzeigetafel in der Brettmitte.** Auf dem Mittelstück, wo sonst das Logo
+steht, zeigt eine Tafel, was gerade zählt: beim Bieten das bisher niedrigste
+Gebot und von wem (bei Gleichstand das frühere), beim Vorführen die
+verbrauchten Züge und wer vorführt, in der Auflösung den Sieger mit Pokal —
+grün und mit „Gewonnen!“, wenn man selbst gewonnen hat —, am Spielende den
+Gesamtsieger. Auf dem Handy ist die Tafel nur rund 45 Pixel groß; dort
+entfallen Überschriften, und aus „Gewonnen!“ wird ein großes „Du“.
 
 **Allein spielen.** Wer allein am Tisch sitzt, muss nicht warten: Ein Klick
 (oder Tipp) auf den Zeitbalken beendet die laufende Sanduhr bzw. die
@@ -220,6 +228,7 @@ test/board-test.js   Quadrantendaten und alle 384 Anordnungen
 test/test.js         Solver gegen naive Referenz
 test/e2e.js          zwei simulierte Clients spielen komplette Runden
 test/skip-test.js    Abkürzen der Wartezeit nur allein am Tisch
+test/center-test.js  Bestgebot für die Anzeigetafel
 test/playback-test.js Lösung läuft in der Auflösung zweimal (Browser)
 ```
 

@@ -4,14 +4,14 @@
 // Server nur als Ereignis (Schlüssel + Werte) schickt.
 
 import { LANGS, makeT, detectLang } from './i18n.js';
-import { drawSymbol, drawGenAILab, drawFitted, roundRect, drawDiagonal } from './draw-bits.js';
+import { drawSymbol, drawGenAILab, drawFitted, roundRect, drawDiagonal, drawCenterPanel } from './draw-bits.js';
 // Bewusst dieselbe Funktion wie auf dem Server: Die Zugregeln sind mit den
 // Schrägen zu verwickelt, um sie zweimal zu schreiben. Zwei Fassungen, die
 // irgendwann auseinanderlaufen, wären ein Fehler, den niemand bemerkt - die
 // Vorschau zeigte dann etwas anderes an, als der Zug tut.
 import { slide, occupancy, DIAG_COLORS as DIAG_IDS } from '/src/board.js';
 import { PLAYBACK, revealMs } from '/src/playback.js';
-import { reliefSettings, buildRelief, drawOccluders, drawPieceBody } from './relief.js';
+import { reliefSettings, reliefMetrics, buildRelief, drawOccluders, drawPieceBody } from './relief.js';
 
 const N = 16;
 const DIRS = [
@@ -646,8 +646,11 @@ function draw() {
   for (const i of order) {
     const goal = { r: rowOf(robots[i]), c: colOf(robots[i]) };
     const d = display[i];
-    d.r += (goal.r - d.r) * 0.28;
-    d.c += (goal.c - d.c) * 0.28;
+    // Bei der Lösungsvorführung rutschen die Roboter langsamer, damit man
+    // jeden Zug verfolgen kann.
+    const ease = playback ? PLAYBACK.glide : 0.28;
+    d.r += (goal.r - d.r) * ease;
+    d.c += (goal.c - d.c) * ease;
     if (Math.abs(goal.r - d.r) < 0.004) d.r = goal.r;
     if (Math.abs(goal.c - d.c) < 0.004) d.c = goal.c;
 
@@ -750,6 +753,92 @@ function draw() {
       drawOccluders(g, built, cells);
     }
   }
+
+  // Anzeigetafel auf dem Mittelstück — zuletzt, damit nichts darüber liegt.
+  // Im plastischen Design sitzt das Mittelstück in Mauerhöhe, also versetzt.
+  const info = centerInfo();
+  if (info) {
+    if (built) {
+      const m = reliefMetrics(R, u);
+      drawCenterPanel(g, 7 * u - m.k, 7 * u - m.h, 2 * u, info);
+    } else {
+      drawCenterPanel(g, 7 * u + 1, 7 * u + 1, 2 * u - 2, info);
+    }
+  }
+}
+
+/**
+ * Was gerade in der Brettmitte steht — oder null, dann bleibt das Logo.
+ *
+ *   Bieten       bestes Gebot bisher und von wem
+ *   Vorführung   Züge verbraucht / geboten, wer vorführt
+ *   Auflösung    wer gewonnen hat („Gewonnen!“, wenn man selbst)
+ *   Spielende    Gesamtsieger und Plättchenzahl
+ */
+function centerInfo() {
+  if (!S) return null;
+  const nameOf = (id) => {
+    if (id === myId) return t('centerYou');
+    const n = S.players.find((p) => p.id === id)?.name ?? '?';
+    return n.length > 12 ? `${n.slice(0, 11)}…` : n;
+  };
+
+  if (S.phase === 'bidding' && S.bidLeader) {
+    return {
+      lines: [
+        { role: 'label', text: t('centerBestBid') },
+        { role: 'big', text: String(S.bidLeader.bid) },
+        { role: 'small', text: nameOf(S.bidLeader.id) },
+      ],
+    };
+  }
+  if (S.phase === 'demo' && S.demo) {
+    return {
+      lines: [
+        { role: 'label', text: t('centerDemo') },
+        { role: 'big', text: `${S.demo.used}/${S.demo.bid}` },
+        { role: 'small', text: nameOf(S.demo.playerId) },
+      ],
+    };
+  }
+  if (S.phase === 'reveal' && S.reveal) {
+    const r = S.reveal;
+    if (r.winnerId) {
+      const me = r.winnerId === myId;
+      return {
+        tone: me ? 'win' : 'neutral',
+        // Auf dem Handy ist „Gewonnen!“ in 45 Pixeln Breite unlesbar klein.
+        // Dort sagen Pokal, grüne Tafel und ein großes „Du“ dasselbe.
+        lines: [
+          { role: 'icon' },
+          { role: 'big', text: me ? t('centerWon') : nameOf(r.winnerId), short: me ? t('centerYou') : null },
+          { role: 'small', text: `${r.used} ${moveWord(r.used)}`, wide: me },
+        ],
+      };
+    }
+    const round = { role: 'label', text: t('centerRound', { n: S.round }) };
+    if (r.skipped) return { lines: [round, { role: 'big', text: t('centerNoBids') }] };
+    return {
+      lines: [round, { role: 'big', text: t('centerNobody') }, { role: 'small', text: t('centerNobodySub'), wide: true }],
+    };
+  }
+  if (S.phase === 'gameover') {
+    const best = Math.max(0, ...S.players.map((p) => p.score));
+    const winners = best > 0 ? S.players.filter((p) => p.score === best) : [];
+    if (!winners.length) return { lines: [{ role: 'big', text: t('centerGameOver') }] };
+    const me = winners.some((p) => p.id === myId);
+    const more = winners.length > 1 ? ` +${winners.length - 1}` : '';
+    return {
+      tone: me ? 'win' : 'neutral',
+      lines: [
+        { role: 'label', text: t('centerGameOver') },
+        { role: 'icon' },
+        { role: 'big', text: me ? t('centerWon') : nameOf(winners[0].id) + more, short: me ? t('centerYou') : null },
+        { role: 'small', text: t('centerTiles', { n: best }) },
+      ],
+    };
+  }
+  return null;
 }
 
 function loop() {
@@ -1397,6 +1486,10 @@ window.rr = {
   },
   /** Wie ein Tipp an dieser Stelle gedeutet würde — zum Nachvollziehen. */
   tapAt: (x, y) => interpretTap(x, y),
+  /** Was die Anzeigetafel in der Brettmitte gerade zeigt. */
+  get center() {
+    return centerInfo();
+  },
   /** Lässt sich die Wartezeit gerade abkürzen (allein am Tisch)? */
   get canSkip() {
     return canSkip();
