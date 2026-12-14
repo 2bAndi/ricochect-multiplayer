@@ -38,7 +38,7 @@ if (!chromium) {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..');
-const PORT = 8099;
+const PORT = 17390;
 const SETS_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'rr-sets-'));
 const ORIGIN = `http://127.0.0.1:${PORT}`;
 

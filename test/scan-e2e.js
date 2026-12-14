@@ -37,7 +37,7 @@ if (!spawnSync('ffmpeg', ['-version']).stdout) {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..');
-const PORT = 8095;
+const PORT = 17395;
 const ORIGIN = `http://127.0.0.1:${PORT}`;
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rr-scan-'));
 const SETS_DIR = path.join(tmp, 'boardsets');

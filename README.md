@@ -18,7 +18,7 @@ npm install
 npm start
 ```
 
-Dann `http://localhost:8080` öffnen, Namen eintragen, **Neuen Raum eröffnen**.
+Dann `http://localhost:17384` öffnen, Namen eintragen, **Neuen Raum eröffnen**.
 Der Raumcode steht oben rechts; alle anderen tragen ihn beim Beitreten ein oder
 öffnen den kopierten Link.
 
@@ -39,8 +39,8 @@ nichts umzustellen. Beim Start gibt er die Adressen aus, unter denen er
 erreichbar ist:
 
 ```
-  Auf diesem Rechner   http://localhost:8080
-  Im Netzwerk          http://192.168.1.42:8080   (WLAN)
+  Auf diesem Rechner   http://localhost:17384
+  Im Netzwerk          http://192.168.1.42:17384   (WLAN)
 ```
 
 Die Mitspieler öffnen die Netzwerk-Adresse. Für einen Spieleabend im WLAN
@@ -53,7 +53,7 @@ holt man das in einer PowerShell **als Administrator** nach:
 
 ```powershell
 New-NetFirewallRule -DisplayName "Ricochet Robots" -Direction Inbound `
-  -Protocol TCP -LocalPort 8080 -Action Allow -Profile Private
+  -Protocol TCP -LocalPort 17384 -Action Allow -Profile Private
 ```
 
 Zweite Stolperfalle: Windows muss das Netz als *privat* einstufen, sonst
@@ -73,7 +73,7 @@ die richtige — die übrigen stammen von Docker, WSL oder einem VPN.
 
 ```bash
 npm start
-cloudflared tunnel --url http://localhost:8080
+cloudflared tunnel --url http://localhost:17384
 ```
 
 Der Dienst gibt eine öffentliche HTTPS-Adresse aus. Der Client erkennt
@@ -84,7 +84,7 @@ nur, dass der Proxy WebSocket-Upgrades durchreicht. Mit Caddy genügt:
 
 ```
 robots.example.com {
-    reverse_proxy localhost:8080
+    reverse_proxy localhost:17384
 }
 ```
 
@@ -92,7 +92,7 @@ Mit nginx:
 
 ```nginx
 location / {
-    proxy_pass http://127.0.0.1:8080;
+    proxy_pass http://127.0.0.1:17384;
     proxy_http_version 1.1;
     proxy_set_header Upgrade $http_upgrade;
     proxy_set_header Connection "upgrade";
@@ -110,7 +110,7 @@ After=network.target
 [Service]
 WorkingDirectory=/opt/ricochet-robots-online
 ExecStart=/usr/bin/node server.js
-Environment=PORT=8080
+Environment=PORT=17384
 Restart=always
 User=ricochet
 
@@ -346,7 +346,7 @@ geht durch Antippen: Roboter antippen, dann ein Feld.
 ### Kamera am Handy braucht HTTPS
 
 Browser geben die Kamera nur im sicheren Kontext frei — über HTTPS oder auf
-`localhost`. Auf `http://192.168.x.x:8080` gibt es `navigator.mediaDevices`
+`localhost`. Auf `http://192.168.x.x:17384` gibt es `navigator.mediaDevices`
 gar nicht erst.
 
 ```bash

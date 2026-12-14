@@ -2,7 +2,7 @@
 //
 // Warum das überhaupt nötig ist: Browser geben die Kamera nur im "sicheren
 // Kontext" frei — also über HTTPS oder auf localhost. Ein Handy, das auf
-// http://192.168.x.x:8080 zugreift, bekommt navigator.mediaDevices gar nicht
+// http://192.168.x.x:17384 zugreift, bekommt navigator.mediaDevices gar nicht
 // erst zu sehen. Ohne Zertifikat läuft die Scan-Seite auf dem Handy also nur
 // über den Umweg "Foto hochladen".
 //

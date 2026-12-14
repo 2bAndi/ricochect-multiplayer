@@ -28,7 +28,13 @@ const PUBLIC = path.join(__dirname, 'public');
 // zu doppeln, wird ./src mit ausgeliefert — es sind reine ES-Module ohne
 // Serverbezug, und so gibt es garantiert nur eine Wahrheit pro Datei.
 const SRC = path.join(__dirname, 'src');
-const PORT = Number(process.env.PORT || 8080);
+// 17384 statt des üblichen 8080: Auf einem Entwicklungsrechner ist 8080 fast
+// immer schon vergeben — Tomcat, Jenkins, Docker-Weiterleitungen, Dev-Server.
+// Die Zahl ist nicht zufällig (17 Zielfelder, 384 Anordnungen) und liegt in
+// einem ruhigen Bereich: unterhalb von 49152, wo Windows die flüchtigen Ports
+// vergibt, und auf keinem bekannten Dienst.
+// Überschreiben mit der Umgebungsvariablen PORT.
+const PORT = Number(process.env.PORT || 17384);
 const HOST = process.env.HOST || '0.0.0.0';
 
 const MIME = {
@@ -528,3 +534,31 @@ server.listen(PORT, HOST, () => {
     console.log('\n  Keine Netzwerkadresse gefunden — nur lokal erreichbar.\n');
   }
 });
+
+// Ein belegter Port ist der häufigste Startfehler, und Node meldet ihn mit
+// einem Stapelauszug, in dem die eigentliche Auskunft untergeht.
+//
+// Der Lauscher muss an BEIDEN hängen: ws reicht Fehler des HTTP-Servers an
+// seine eigene Instanz weiter, und ein dort unbehandeltes 'error' wirft —
+// noch bevor der Lauscher am HTTP-Server zum Zug käme.
+let reported = false;
+const startupError = (err) => {
+  if (reported) return;
+  reported = true;
+  if (err.code === 'EADDRINUSE') {
+    console.error(`\n  Port ${PORT} ist schon belegt — ein anderes Programm hört dort.\n`);
+    console.error('  Einen anderen Port nehmen:');
+    console.error(`      PowerShell   $env:PORT=17385; npm start`);
+    console.error(`      cmd          set PORT=17385 && npm start\n`);
+    console.error('  Wer den Port belegt, zeigt in der PowerShell:');
+    console.error(`      Get-Process -Id (Get-NetTCPConnection -LocalPort ${PORT}).OwningProcess\n`);
+  } else if (err.code === 'EACCES') {
+    console.error(`\n  Keine Berechtigung für Port ${PORT}. Ports unter 1024 brauchen erhöhte Rechte.\n`);
+  } else {
+    console.error('\n  Server konnte nicht starten:', err.message, '\n');
+  }
+  process.exit(1);
+};
+
+server.on('error', startupError);
+wss.on('error', startupError);

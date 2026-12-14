@@ -10,7 +10,7 @@
 import { WebSocket } from 'ws';
 import { analyze } from '../src/solver.js';
 
-const PORT = process.env.PORT || 8099;
+const PORT = process.env.PORT || 17399;
 const URL = `ws://127.0.0.1:${PORT}`;
 
 let errors = 0;

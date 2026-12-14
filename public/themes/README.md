@@ -36,7 +36,7 @@ ersetztes Bild nicht in der alten Fassung hängenbleibt.
 
 **Wenn dein Design nicht auftaucht**, schau in die Browserkonsole (F12): Ein
 Manifest mit Syntaxfehler wird übersprungen, aber mit einer Meldung, die die
-Stelle nennt. Direktes Prüfen geht auch über `http://localhost:8080/themes/<name>/theme.json`.
+Stelle nennt. Direktes Prüfen geht auch über `http://localhost:17384/themes/<name>/theme.json`.
 
 Umgeschaltet wird oben rechts im Spiel über die Auswahlliste. Die Einstellung
 gilt pro Gerät, jeder Mitspieler kann ein anderes Design sehen.

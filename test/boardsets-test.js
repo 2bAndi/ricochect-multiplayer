@@ -163,7 +163,7 @@ check('Beispielvorrat wird begrenzt', many.length === 400, `${many.length}`);
 // --- 4. Über den Server -------------------------------------------------------
 
 console.log('\nServer-Schnittstelle');
-const PORT = 8094;
+const PORT = 17394;
 const SETS_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'rr-sets-'));
 const CLEANUP = [];
 const server = spawn(process.execPath, ['server.js'], {
