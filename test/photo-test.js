@@ -73,7 +73,9 @@ page.on('pageerror', (e) => console.log('  Seitenfehler:', e.message));
 await page.goto(`http://127.0.0.1:${PORT}/__leer`);
 
 const results = await page.evaluate(async () => {
-  const { recognize } = await import('/recognize.js');
+  const { recognize, loadBoardSets } = await import('/recognize.js');
+  // Ohne das kennt die Erkennung nur den eingebauten Satz.
+  await loadBoardSets(true);
 
   const load = (url) =>
     new Promise((res, rej) => {

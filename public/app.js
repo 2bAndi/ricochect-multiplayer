@@ -4,7 +4,12 @@
 // Server nur als Ereignis (Schlüssel + Werte) schickt.
 
 import { LANGS, makeT, detectLang } from './i18n.js';
-import { drawSymbol, drawGenAILab, drawFitted, roundRect } from './draw-bits.js';
+import { drawSymbol, drawGenAILab, drawFitted, roundRect, drawDiagonal } from './draw-bits.js';
+// Bewusst dieselbe Funktion wie auf dem Server: Die Zugregeln sind mit den
+// Schrägen zu verwickelt, um sie zweimal zu schreiben. Zwei Fassungen, die
+// irgendwann auseinanderlaufen, wären ein Fehler, den niemand bemerkt - die
+// Vorschau zeigte dann etwas anderes an, als der Zug tut.
+import { slide, occupancy, DIAG_COLORS as DIAG_IDS } from '/src/board.js';
 
 const N = 16;
 const DIRS = [
@@ -267,20 +272,6 @@ const isCenter = (cell) => {
 };
 
 /** Gleiche Rutschlogik wie auf dem Server — für Vorschau und Wiedergabe. */
-function slide(walls, occupied, from, dir) {
-  let pos = from;
-  const bit = 1 << dir;
-  const step = DIRS[dir][0] * N + DIRS[dir][1];
-  const horizontal = dir === 1 || dir === 3;
-  for (;;) {
-    if (walls[pos] & bit) return pos;
-    const next = pos + step;
-    if (next < 0 || next >= N * N) return pos;
-    if (horizontal && (next / N | 0) !== (pos / N | 0)) return pos;
-    if (occupied.has(next)) return pos;
-    pos = next;
-  }
-}
 
 const robotPositions = () => (playback ? playback.robots : S?.robots ?? []);
 
@@ -363,9 +354,9 @@ function stepPlayback() {
     return;
   }
   const [robot, dir] = playback.moves[playback.i++];
-  const occ = new Set(playback.robots);
-  occ.delete(playback.robots[robot]);
-  playback.robots[robot] = slide(board.walls, occ, playback.robots[robot], dir);
+  const occ = occupancy(playback.robots);
+  occ[playback.robots[robot]] = 0;
+  playback.robots[robot] = slide(board, occ, playback.robots[robot], dir, S.robotIds[robot]);
   playback.nextAt = Date.now() + 850;
 }
 
@@ -512,12 +503,22 @@ function draw() {
     g.stroke();
   }
 
+  // Schrägen — liegen im Feld, nicht auf der Kante, und werden deshalb nach
+  // den Wänden gezeichnet.
+  if (board.diagonals) {
+    for (let cell = 0; cell < N * N; cell++) {
+      const v = board.diagonals[cell];
+      if (!v) continue;
+      drawDiagonal(g, (v >> 3) & 1 ? '\\' : '/', colOf(cell) * u, rowOf(cell) * u, u, P.robot[DIAG_IDS[(v & 7) - 1]]);
+    }
+  }
+
   // Zielvorschau: gestrichelter Umriss des Roboters dort, wo er zum Stehen käme.
   // Bewusst ein Umriss und kein gefüllter Punkt — gefüllte Formen sind auf
   // diesem Brett die gedruckten Zielfelder, das würde sich sonst beißen.
   if (selected !== null && canMove()) {
-    const occ = new Set(robots);
-    occ.delete(robots[selected]);
+    const occ = occupancy(robots);
+    occ[robots[selected]] = 0;
     const col = P.robot[S.robotIds[selected]];
     g.save();
     g.setLineDash([u * 0.12, u * 0.09]);
@@ -525,7 +526,7 @@ function draw() {
     g.strokeStyle = col;
     g.globalAlpha = 0.75;
     for (let d = 0; d < 4; d++) {
-      const to = slide(board.walls, occ, robots[selected], d);
+      const to = slide(board, occ, robots[selected], d, S.robotIds[selected]);
       if (to === robots[selected]) continue;
       const x = colOf(to) * u;
       const y = rowOf(to) * u;
@@ -655,10 +656,10 @@ canvas.addEventListener('click', (ev) => {
   if (selected === null || !canMove()) return;
 
   // Klick auf ein erreichbares Feld = Zug in diese Richtung.
-  const occ = new Set(robots);
-  occ.delete(robots[selected]);
+  const occ = occupancy(robots);
+  occ[robots[selected]] = 0;
   for (let d = 0; d < 4; d++) {
-    if (slide(board.walls, occ, robots[selected], d) === cell) {
+    if (slide(board, occ, robots[selected], d, S.robotIds[selected]) === cell) {
       send({ t: 'move', robot: selected, dir: d });
       return;
     }

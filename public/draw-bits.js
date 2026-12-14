@@ -128,3 +128,45 @@ export function drawGenAILab(g, x, y, size, radius) {
   g.fillText('Innovation Lab', left, top + s2 * 0.76);
   g.restore();
 }
+
+/**
+ * Zeichnet eine Schräge (Ablenker) in ein Feld.
+ *
+ * Bewusst als Balken mit dunkler Kante und nicht als dünner Strich: Eine
+ * Schräge ist ein Hindernis, kein Hinweis, und soll sich auf den ersten Blick
+ * von einer Wand unterscheiden lassen — Wände sitzen AUF den Feldkanten,
+ * Schrägen quer IM Feld.
+ *
+ * @param orient "/" oder "\"
+ */
+export function drawDiagonal(g, orient, x, y, u, color) {
+  const pad = u * 0.1;
+  const a = orient === '/' ? [x + pad, y + u - pad] : [x + pad, y + pad];
+  const b = orient === '/' ? [x + u - pad, y + pad] : [x + u - pad, y + u - pad];
+
+  g.save();
+  g.lineCap = 'round';
+
+  g.strokeStyle = 'rgba(0,0,0,0.55)';
+  g.lineWidth = Math.max(3, u * 0.24);
+  g.beginPath();
+  g.moveTo(a[0], a[1]);
+  g.lineTo(b[0], b[1]);
+  g.stroke();
+
+  g.strokeStyle = color;
+  g.lineWidth = Math.max(2, u * 0.17);
+  g.beginPath();
+  g.moveTo(a[0], a[1]);
+  g.lineTo(b[0], b[1]);
+  g.stroke();
+
+  // Glanzkante: lässt den Balken erhaben wirken statt aufgemalt.
+  g.strokeStyle = 'rgba(255,255,255,0.4)';
+  g.lineWidth = Math.max(1, u * 0.05);
+  g.beginPath();
+  g.moveTo(a[0], a[1] - u * 0.04);
+  g.lineTo(b[0], b[1] - u * 0.04);
+  g.stroke();
+  g.restore();
+}

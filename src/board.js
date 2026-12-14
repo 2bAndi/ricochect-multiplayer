@@ -22,6 +22,48 @@ export const DIR_NAMES = ['up', 'right', 'down', 'left'];
 
 export const SILVER = 'silver';
 
+// --- Diagonalen -------------------------------------------------------------
+//
+// Spätere Ausgaben haben auf einzelnen Feldern farbige Schrägen. Regeln laut
+// Anleitung (Z-Man / Rio Grande):
+//
+//   - Ein Roboter anderer Farbe wird um 90 Grad abgelenkt und FÄHRT WEITER.
+//   - Ein Roboter gleicher Farbe fährt geradeaus hindurch.
+//
+// Beide Hefte sind hier wortgleich ("Robots of other colors bounce off at
+// right angles"). Weil am Spieltisch auch die umgekehrte Lesart verbreitet
+// ist, lässt sich die Regel umstellen: diagonalRule "same-bounces" lenkt
+// stattdessen NUR den gleichfarbigen Roboter ab. Das ist eine bewusste
+// Einstellung, keine Unsicherheit über die gedruckte Regel.
+//   - Auf einer Schräge darf nicht angehalten werden. Ein Zug, der dort enden
+//     würde, ist unzulässig — nicht etwa "hält davor".
+//   - Die ganze Fahrt zählt als EIN Zug, egal wie oft sie abbiegt.
+//
+// Gespeichert als ein Byte je Feld: Bits 0-2 die Farbe (1..5, 0 = keine
+// Schräge), Bit 3 die Richtung (0 = "/", 1 = "\").
+
+export const DIAG_COLORS = ['red', 'green', 'blue', 'yellow', 'silver'];
+
+export const encodeDiagonal = (orient, color) => {
+  const idx = DIAG_COLORS.indexOf(color);
+  if (idx < 0) throw new Error(`unbekannte Diagonalfarbe: ${color}`);
+  return ((orient === '\\' ? 1 : 0) << 3) | (idx + 1);
+};
+export const diagonalColor = (v) => DIAG_COLORS[(v & 7) - 1];
+export const diagonalOrient = (v) => (((v >> 3) & 1) === 1 ? '\\' : '/');
+
+/**
+ * Ablenkung: neue Richtung beim Auftreffen auf eine Schräge.
+ * Wie ein Spiegel — "/" lenkt Nord nach Ost, "\" lenkt Nord nach West.
+ */
+const DEFLECT = [
+  [1, 0, 3, 2], // "/"  N->O, O->N, S->W, W->S
+  [3, 2, 1, 0], // "\"  N->W, O->S, S->O, W->N
+];
+
+/** Dreht eine Schräge mit dem Plättchen mit: 90 Grad vertauschen "/" und "\". */
+export const rotateOrient = (orient, qPos) => (qPos % 2 === 0 ? orient : orient === '/' ? '\\' : '/');
+
 // Die vier gesperrten Felder in der Brettmitte.
 export const CENTER = [7 * SIZE + 7, 7 * SIZE + 8, 8 * SIZE + 7, 8 * SIZE + 8];
 
@@ -83,11 +125,18 @@ const tilesOf = (quadrants) => [...new Set(quadrants.map((q) => q.tile))].sort((
  * @param arrangement [{ quadrant, qPos }] — qPos 0=oben links, 1=oben rechts,
  *                    2=unten rechts, 3=unten links
  */
-export function composeBoard(arrangement) {
+export function composeBoard(arrangement, opts = {}) {
   const walls = new Uint8Array(CELLS);
+  const diagonals = new Uint8Array(CELLS);
   const targets = [];
+  let hasDiagonals = false;
 
   for (const { quadrant, qPos } of arrangement) {
+    for (const [qx, qy, orient, color] of quadrant.diagonals || []) {
+      const [x, y] = rotateInto(qx, qy, qPos, SIZE);
+      diagonals[idx(y, x)] = encodeDiagonal(rotateOrient(orient, qPos), color);
+      hasDiagonals = true;
+    }
     for (const [qx, qy, sides] of quadrant.walls) {
       const [x, y] = rotateInto(qx, qy, qPos, SIZE);
       for (const letter of sides) {
@@ -108,6 +157,11 @@ export function composeBoard(arrangement) {
 
   return {
     walls,
+    // Nur mitgeben, wenn es welche gibt: So bleibt der schnelle Weg in slide()
+    // für Bretter ohne Schrägen unverändert, und alles Bestehende arbeitet
+    // weiter mit `board.walls` allein.
+    diagonals: hasDiagonals ? diagonals : null,
+    diagonalRule: opts.diagonalRule === 'same-bounces' ? 'same-bounces' : 'others-bounce',
     targets,
     quadrants: arrangement.map((a) => a.quadrant.name),
     layout: arrangement.map((a) => `${a.quadrant.name}@${a.qPos}`).join(' '),
@@ -163,9 +217,9 @@ export function allArrangements(quadrants = QUADRANTS) {
 }
 
 /** Ein zufälliges Brett aus einem Plättchensatz. */
-export function generateBoard(seed = (Math.random() * 2 ** 32) >>> 0, quadrants = QUADRANTS) {
+export function generateBoard(seed = (Math.random() * 2 ** 32) >>> 0, quadrants = QUADRANTS, opts = {}) {
   const rng = mulberry32(seed);
-  return { seed, ...composeBoard(randomArrangement(rng, quadrants)) };
+  return { seed, ...composeBoard(randomArrangement(rng, quadrants), opts) };
 }
 
 // --- Bewegung ---------------------------------------------------------------
@@ -176,19 +230,56 @@ export function generateBoard(seed = (Math.random() * 2 ** 32) >>> 0, quadrants 
  *
  * `occ` ist ein Uint8Array(CELLS); ein Wert !== 0 bedeutet "hier steht ein Roboter".
  */
-export function slide(walls, occ, from, dir) {
-  let pos = from;
-  const bit = 1 << dir;
-  const step = DR[dir] * SIZE + DC[dir];
-  const horizontal = dir === 1 || dir === 3;
-  for (;;) {
-    if (walls[pos] & bit) return pos;
-    const next = pos + step;
-    if (next < 0 || next >= CELLS) return pos;
-    if (horizontal && next >> 4 !== pos >> 4) return pos; // kein Zeilenumbruch
-    if (occ[next]) return pos;
-    pos = next;
+export function slide(board, occ, from, dir, robotColor = null) {
+  const walls = board.walls || board;
+  const diagonals = board.diagonals || null;
+  // true  = nur der gleichfarbige Roboter prallt ab (umgestellte Regel)
+  // false = alle anderen prallen ab (gedruckte Regel)
+  const sameBounces = board.diagonalRule === 'same-bounces';
+
+  // Schneller Weg ohne Schrägen — der mit Abstand häufigste Fall, und der,
+  // in dem die Breitensuche Millionen Mal landet.
+  if (!diagonals) {
+    let pos = from;
+    const bit = 1 << dir;
+    const step = DR[dir] * SIZE + DC[dir];
+    const horizontal = dir === 1 || dir === 3;
+    for (;;) {
+      if (walls[pos] & bit) return pos;
+      const next = pos + step;
+      if (next < 0 || next >= CELLS) return pos;
+      if (horizontal && next >> 4 !== pos >> 4) return pos; // kein Zeilenumbruch
+      if (occ[next]) return pos;
+      pos = next;
+    }
   }
+
+  let pos = from;
+  let d = dir;
+  // Obergrenze gegen Endlosfahrten: Zwischen Schrägen kann ein Roboter im
+  // Kreis fahren. Die Anleitung sagt dazu nichts — hier gilt ein solcher Zug
+  // als wirkungslos, was ihn aus der Zugauswahl nimmt.
+  let guard = CELLS * 4;
+
+  for (;;) {
+    if (walls[pos] & (1 << d)) break;
+    const next = pos + DR[d] * SIZE + DC[d];
+    if (next < 0 || next >= CELLS) break;
+    if ((d === 1 || d === 3) && next >> 4 !== pos >> 4) break;
+    if (occ[next]) break;
+    pos = next;
+
+    const v = diagonals[pos];
+    if (v && (diagonalColor(v) === robotColor) === sameBounces) d = DEFLECT[(v >> 3) & 1][d];
+    if (--guard <= 0) return from;
+  }
+
+  // Stehenbleiben auf einer fremden Schräge ist verboten — der Zug ist dann
+  // gar nicht erlaubt. Wirkungslos zurückgeben heißt: wird nicht angeboten.
+  // Halten ist genau dort verboten, wo die Schräge den Roboter auch ablenkt.
+  const end = diagonals[pos];
+  if (end && (diagonalColor(end) === robotColor) === sameBounces) return from;
+  return pos;
 }
 
 /** Baut das Belegungs-Array aus einer Liste von Roboterpositionen. */

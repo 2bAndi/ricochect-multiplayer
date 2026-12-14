@@ -135,10 +135,10 @@ export class Room {
       // deshalb wird nur im letzten Versuch tiefer gesucht.
       const maxDepth = attempt < 5 ? 6 : 7;
       const res = analyze(
-        this.board.walls,
+        this.board,
         this.robots,
         this.pool.map((t) => t.cell),
-        { maxDepth }
+        { maxDepth, colors: this.robotIds }
       );
 
       const scored = [];
@@ -284,7 +284,7 @@ export class Room {
     const occ = occupancy(this.robots);
     const from = this.robots[robot];
     occ[from] = 0;
-    const to = slide(this.board.walls, occ, from, dir);
+    const to = slide(this.board, occ, from, dir, this.robotIds[robot]);
     if (to === from) return err('errNoEffect');
 
     this.robots[robot] = to;
@@ -308,7 +308,7 @@ export class Room {
     for (const [r, d] of this.demo.moves) {
       const occ = occupancy(this.robots);
       occ[this.robots[r]] = 0;
-      this.robots[r] = slide(this.board.walls, occ, this.robots[r], d);
+      this.robots[r] = slide(this.board, occ, this.robots[r], d, this.robotIds[r]);
     }
     this.dirty = true;
     return null;
@@ -377,6 +377,9 @@ export class Room {
     return {
       id: this.boardId,
       walls: Array.from(this.board.walls),
+      // Nur mitschicken, wenn es welche gibt — spart bei den allermeisten
+      // Brettern 256 Zahlen in jeder Brettnachricht.
+      diagonals: this.board.diagonals ? Array.from(this.board.diagonals) : null,
       targets: this.board.targets,
       quadrants: this.board.quadrants,
     };

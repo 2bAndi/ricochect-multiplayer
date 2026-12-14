@@ -83,6 +83,13 @@ export function validateSet(set) {
         break;
       }
     }
+    for (const d of q.diagonals || []) {
+      if (!Array.isArray(d) || d.length !== 4 || !['/', '\\'].includes(d[2])) {
+        problems.push(`${q.name}: Schrägenangabe unbrauchbar`);
+        break;
+      }
+      if (d[0] < 0 || d[0] > 7 || d[1] < 0 || d[1] > 7) problems.push(`${q.name}: Schräge außerhalb des Plättchens`);
+    }
     for (const g of q.goals || []) {
       if (!Array.isArray(g) || g.length !== 4) {
         problems.push(`${q.name}: Zielangabe unbrauchbar`);
@@ -111,6 +118,9 @@ export function normalizeSet(raw) {
     quadrants: raw.quadrants,
     profile: mergeProfile(DEFAULT_PROFILE, raw.profile),
     samples: Number(raw.samples || 0),
+    // Regelvariante und Verlässlichkeit der Schrägen gehören zum Satz.
+    diagonalRule: raw.diagonalRule === 'same-bounces' ? 'same-bounces' : 'others-bounce',
+    diagonalsUnconfirmed: !!raw.diagonalsUnconfirmed,
   };
   return set;
 }

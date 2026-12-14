@@ -34,12 +34,17 @@ function encoder(n) {
  * Durchsucht den Zustandsraum und bestimmt für jede (Zielfeld, Roboter)-Kombination
  * die minimale Zugzahl.
  *
- * @param walls      Uint8Array(CELLS)
+ * @param board      { walls, diagonals } oder Uint8Array(CELLS) mit nur Wänden
  * @param start      Array<number> Startpositionen, Index = Roboter-ID
  * @param targetCells Iterable<number> die interessierenden Zielfelder
- * @param opts       { maxDepth = 8, maxStates = 1_500_000 }
+ * @param opts       { maxDepth = 8, maxStates = 1_500_000, colors = [] }
+ *
+ * `colors` ist die Farbe je Roboter-ID. Gebraucht wird sie nur für Bretter mit
+ * Schrägen: Ein Roboter fährt durch eine Schräge SEINER Farbe hindurch, an
+ * allen anderen prallt er ab. Ohne Schrägen ist der Wert folgenlos.
  */
-export function analyze(walls, start, targetCells, opts = {}) {
+export function analyze(board, start, targetCells, opts = {}) {
+  const colors = opts.colors || [];
   const maxDepth = opts.maxDepth ?? 8;
   const maxStates = opts.maxStates ?? 1_500_000;
   const n = start.length;
@@ -97,7 +102,7 @@ export function analyze(walls, start, targetCells, opts = {}) {
         const from = pos[robot];
         occ[from] = 0;
         for (let dir = 0; dir < 4; dir++) {
-          const to = slide(walls, occ, from, dir);
+          const to = slide(board, occ, from, dir, colors[robot] ?? null);
           if (to === from) continue;
           pos[robot] = to;
           const key = enc(pos);
@@ -155,8 +160,8 @@ export function analyze(walls, start, targetCells, opts = {}) {
 }
 
 /** Bequemlichkeits-Wrapper für eine einzelne Aufgabe. */
-export function solve(walls, positions, goal, opts = {}) {
-  const res = analyze(walls, positions, [goal.cell], opts);
+export function solve(board, positions, goal, opts = {}) {
+  const res = analyze(board, positions, [goal.cell], opts);
   return res.lookup(goal.cell, goal.robot);
 }
 
@@ -164,7 +169,7 @@ export function solve(walls, positions, goal, opts = {}) {
  * Bewusst naive Referenz-Implementierung: Breitensuche ohne jede Optimierung,
  * Zustandsschlüssel als String. Dient im Test als unabhängige Gegenprobe.
  */
-export function solveBFS(walls, positions, goal, maxDepth = 6) {
+export function solveBFS(board, positions, goal, maxDepth = 6, colors = []) {
   const enc = (p) => p.join(',');
   const isGoal = (p) => (goal.robot === null ? p.includes(goal.cell) : p[goal.robot] === goal.cell);
   if (isGoal(positions)) return 0;
@@ -178,7 +183,7 @@ export function solveBFS(walls, positions, goal, maxDepth = 6) {
       for (let robot = 0; robot < p.length; robot++) {
         for (let dir = 0; dir < 4; dir++) {
           const occ = occupancy(p.filter((_, i) => i !== robot));
-          const to = slide(walls, occ, p[robot], dir);
+          const to = slide(board, occ, p[robot], dir, colors[robot] ?? null);
           if (to === p[robot]) continue;
           const np = p.slice();
           np[robot] = to;
@@ -197,7 +202,8 @@ export function solveBFS(walls, positions, goal, maxDepth = 6) {
 }
 
 /** Nur für Diagnosezwecke: entspannte Distanz (untere Schranke) zum Zielfeld. */
-export function relaxedDistance(walls, targetCell) {
+export function relaxedDistance(board, targetCell) {
+  const walls = board.walls || board;
   const dist = new Int32Array(CELLS).fill(1e9);
   dist[targetCell] = 0;
   const queue = [targetCell];

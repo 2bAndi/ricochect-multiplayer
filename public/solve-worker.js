@@ -10,10 +10,15 @@
 import { analyze } from '/src/solver.js';
 
 self.onmessage = (e) => {
-  const { walls, positions, targets, maxDepth } = e.data;
+  const { walls, diagonals, colors, positions, targets, maxDepth } = e.data;
   try {
-    const res = analyze(Uint8Array.from(walls), positions, targets.map((t) => t.cell), {
+    const board = {
+      walls: Uint8Array.from(walls),
+      diagonals: diagonals ? Uint8Array.from(diagonals) : null,
+    };
+    const res = analyze(board, positions, targets.map((t) => t.cell), {
       maxDepth: maxDepth ?? 7,
+      colors: colors || [],
     });
     const solutions = targets.map((t) => {
       const hit = res.lookup(t.cell, t.robot);

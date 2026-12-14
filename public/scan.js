@@ -9,9 +9,9 @@
 import { LANGS, makeT, detectLang } from './i18n.js';
 import { recognize, ROBOT_COLORS, loadBoardSets, useProfile, submitLearning } from './recognize.js';
 import { SIZE } from './vision.js';
-import { drawSymbol, drawGenAILab, roundRect } from './draw-bits.js';
+import { drawSymbol, drawGenAILab, roundRect, drawDiagonal } from './draw-bits.js';
 import * as ai from './ai-scan.js';
-import { slide, occupancy } from '/src/board.js';
+import { slide, occupancy, DIAG_COLORS } from '/src/board.js';
 
 const $ = (id) => document.getElementById(id);
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -286,6 +286,8 @@ function problemText(p) {
       return `${t('scanGridWeak')} (${t('scanQuality', { q: p.value.toFixed(1) })})`;
     case 'scanGlare':
       return t('scanGlare');
+    case 'scanDiagonalsUnconfirmed':
+      return t('scanDiagonalsUnconfirmed');
     case 'scanNoBoard':
       return t('scanNoBoard');
     default:
@@ -419,6 +421,15 @@ function drawBoard() {
     if (w & 8) seg(x, y, x, y + u);
   }
   g.stroke();
+
+  // Schrägen
+  if (board.diagonals) {
+    for (let cell = 0; cell < SIZE * SIZE; cell++) {
+      const v = board.diagonals[cell];
+      if (!v) continue;
+      drawDiagonal(g, (v >> 3) & 1 ? '\\' : '/', colOf(cell) * u, rowOf(cell) * u, u, PALETTE.robot[DIAG_COLORS[(v & 7) - 1]]);
+    }
+  }
 
   // Roboter
   const pos = currentPositions();
@@ -579,7 +590,14 @@ function solve() {
       worker.terminate();
       solveInline(targets, pos, done);
     };
-    worker.postMessage({ walls: Array.from(result.board.walls), positions: pos, targets, maxDepth: 7 });
+    worker.postMessage({
+      walls: Array.from(result.board.walls),
+      diagonals: result.board.diagonals ? Array.from(result.board.diagonals) : null,
+      colors: ALL_ROBOTS,
+      positions: pos,
+      targets,
+      maxDepth: 7,
+    });
   } else {
     solveInline(targets, pos, done);
   }
@@ -590,7 +608,7 @@ async function solveInline(targets, pos, done) {
   const { analyze } = await import('/src/solver.js');
   await new Promise((r) => setTimeout(r, 30)); // Statuszeile sichtbar werden lassen
   try {
-    const res = analyze(result.board.walls, pos, targets.map((x) => x.cell), { maxDepth: 7 });
+    const res = analyze(result.board, pos, targets.map((x) => x.cell), { maxDepth: 7, colors: ALL_ROBOTS });
     done({
       ok: true,
       solutions: targets.map((x) => {
@@ -677,7 +695,7 @@ function stepPlayback(now) {
     } else {
       const [robot, dir] = playback.moves[playback.i];
       const occ = occupancy(playback.robots.filter((_, k) => k !== robot));
-      playback.robots[robot] = slide(result.board.walls, occ, playback.robots[robot], dir);
+      playback.robots[robot] = slide(result.board, occ, playback.robots[robot], dir, ALL_ROBOTS[robot]);
       playback.i++;
       playback.next = now + 450;
     }

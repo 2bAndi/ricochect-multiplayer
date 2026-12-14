@@ -17,7 +17,8 @@ const { chromium } = require_('/opt/npm-tools/node_modules/playwright');
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..', '..');
 const PORT = 17396;
-const SETS_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'rr-sets-'));
+// Von außen setzbar, damit sich die echten Brett-Sätze prüfen lassen.
+const SETS_DIR = process.env.RR_SETS_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'rr-sets-'));
 
 const photos = process.argv.slice(2, -1);
 const outFile = process.argv[process.argv.length - 1];
@@ -43,7 +44,9 @@ page.on('pageerror', (e) => console.log('Seitenfehler:', e.message));
 await page.goto(`http://127.0.0.1:${PORT}/__leer`);
 
 const report = await page.evaluate(async (names) => {
-  const { recognize } = await import('/recognize.js');
+  const { recognize, loadBoardSets } = await import('/recognize.js');
+  // Ohne das kennt die Erkennung nur den eingebauten Satz.
+  await loadBoardSets(true);
   const { drawSymbol, roundRect } = await import('/draw-bits.js');
 
   document.body.style.cssText =
@@ -208,4 +211,4 @@ console.log('\nBild:', outFile);
 await browser.close();
 server.kill();
 fs.rmSync(SERVE, { recursive: true, force: true });
-fs.rmSync(SETS_DIR, { recursive: true, force: true });
+if (!process.env.RR_SETS_DIR) fs.rmSync(SETS_DIR, { recursive: true, force: true });

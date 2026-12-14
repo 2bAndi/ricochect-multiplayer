@@ -106,7 +106,14 @@ for (let round = 0; round < 3; round++) {
   const robot = target.vortex ? null : s.targetRobot;
 
   // Optimum unabhängig nachrechnen.
-  const res = analyze(a.board.walls, startRobots, [target.cell], { maxDepth: 9 });
+  // Brett statt nur Wände, damit Schrägen mitgerechnet werden; die Farben
+  // kommen aus der Zustandsmeldung des Servers.
+  const res = analyze(
+    { walls: a.board.walls, diagonals: a.board.diagonals || null },
+    startRobots,
+    [target.cell],
+    { maxDepth: 9, colors: a.state.robotIds }
+  );
   const sol = res.lookup(target.cell, robot);
   if (!sol) {
     fail('Testclient findet keine Lösung — Aufgabe sollte lösbar sein');

@@ -189,6 +189,7 @@ const de = {
   scanQuality: 'Raster {q}',
   scanTapTarget: 'Zielfeld antippen, um die Lösung zu sehen.',
 
+  scanDiagonalsUnconfirmed: 'Dieses Brett hat Schrägen, deren Daten noch unbestätigt sind — die Lösungen können daneben liegen.',
 };
 
 const en = {
@@ -357,6 +358,7 @@ const en = {
   scanQuality: 'Grid {q}',
   scanTapTarget: 'Tap a target to see its solution.',
 
+  scanDiagonalsUnconfirmed: 'This board has diagonals whose data is not yet confirmed — the solutions may be wrong.',
 };
 
 const da = {
@@ -525,6 +527,7 @@ const da = {
   scanQuality: 'Gitter {q}',
   scanTapTarget: 'Tryk på et målfelt for at se løsningen.',
 
+  scanDiagonalsUnconfirmed: 'Dette bræt har diagonaler, hvis data endnu ikke er bekræftet — løsningerne kan være forkerte.',
 };
 
 export const STRINGS = { de, en, da };

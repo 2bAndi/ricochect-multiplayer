@@ -479,6 +479,67 @@ es gehört zum Gerät und zum Licht, nicht zum Projekt.
 
 ---
 
+## Diagonalen und der erweiterte Plättchensatz
+
+Spätere Ausgaben haben acht doppelseitige Plättchen statt vier — also 16
+Seiten (1A bis 4D) statt acht. Vier der acht Plättchen tragen zusätzlich
+**farbige Schrägen**, die Roboter um 90 Grad ablenken.
+
+### Die Regel
+
+Aus den Anleitungen (Rio Grande und Z-Man, Abschnitt *The Colored Barriers*,
+beide wortgleich):
+
+- Ein Roboter **anderer** Farbe prallt im rechten Winkel ab und **fährt
+  weiter**. Der gleichfarbige fährt geradeaus hindurch.
+- Auf einer Schräge darf **nicht angehalten** werden. Ein Zug, der dort enden
+  würde, ist unzulässig — er hält nicht etwa davor an.
+- Die ganze Fahrt zählt als **ein Zug**, egal wie oft sie abbiegt.
+
+Am Spieltisch wird häufig die umgekehrte Lesart gespielt (nur der
+gleichfarbige prallt ab). Deshalb ist die Regel umstellbar: `diagonalRule`
+im Brett-Satz auf `"same-bounces"` setzen. Die Vorgabe `"others-bounce"`
+entspricht den gedruckten Anleitungen.
+
+Was die Anleitungen **nicht** regeln: Zwischen mehreren Schrägen kann ein
+Roboter im Kreis fahren. Hier gilt ein solcher Zug als wirkungslos und wird
+damit gar nicht erst angeboten.
+
+### Folgen für den Code
+
+Eine Fahrt kann jetzt abbiegen, und ein Zug kann *unzulässig* sein statt nur
+wirkungslos. `slide()` braucht deshalb die Farbe des fahrenden Roboters —
+dieselbe Fahrt endet je nach Roboter woanders. Bretter ohne Schrägen laufen
+unverändert über den alten, schnellen Weg; `diagonals` ist dort `null`.
+
+Client und Server rechnen dieselbe Funktion (`src/board.js` wird auch an den
+Browser ausgeliefert). Zwei Fassungen wären hier besonders tückisch: Die
+Zugvorschau zeigte etwas anderes an, als der Zug dann tut.
+
+### Woher die Daten kommen — und was noch fehlt
+
+**Wände und Ziele** aller 16 Seiten stehen in `boardsets/erweitert.json`,
+übertragen aus DriftingDroids. Geprüft über die Farbe-Symbol-Invariante (alle
+16 Kombinationen genau einmal) und dadurch, dass ein Foto eines echten
+D-Bretts damit sicher erkannt wird.
+
+**Die Schrägen fehlen dort.** DriftingDroids kennt sie nicht. Die im Satz
+eingetragenen wurden aus einem Foto eines echten Bretts abgelesen
+(`test/fixtures/diagonalen-ablesen.mjs`): Ist die Anordnung erst erkannt, sind
+die 17 Zielpositionen bekannt, und jedes übrige farbige Feld auf einem Brett
+ohne Figuren muss eine Schräge sein. Die Richtung kommt aus der Lage der
+farbigen Pixel im Feld.
+
+Von acht sichtbaren Schrägen wurden sieben gefunden. Deshalb steht im Satz
+`"diagonalsUnconfirmed": true`, und die Scan-Seite weist darauf hin, sobald
+ein Brett mit Schrägen gelöst wird. Ein zweites Foto derselben vier Plättchen
+in **anderer** Anordnung würde die Daten bestätigen — die Plättchenkoordinaten
+müssen dann dieselben herauskommen. Dasselbe Prinzip wie beim Fototest: zwei
+Aufnahmen, die sich gegenseitig prüfen, statt einer Referenz von Hand.
+
+
+---
+
 ## KI-Auswertung (optional)
 
 Die rechnerische Erkennung liefert das Brett praktisch immer richtig, weil es
@@ -557,6 +618,7 @@ npm run test:all     # alles, inklusive Browser- und Bildtests (mehrere Minuten)
 
 node test/e2e.js         # zwei Clients spielen drei komplette Runden
 node test/game-smoke.js  # Spielseite im Browser: Raum, Partie, Brett wird gezeichnet
+node test/diagonal-test.js # Zugregeln auf Brettern mit Schrägen
 node test/photo-test.js  # Erkennung an zwei ECHTEN Fotos desselben Bretts
 node test/vision-test.js # Bildauswertung an künstlichen Brettfotos
 node test/scan-e2e.js    # Scan-Seite mit vorgetäuschter Kamera, vom Auslösen bis zur Lösung
@@ -627,8 +689,8 @@ nach und vergleicht es mit dem, was der Server meldet.
 - Kein lokaler Probiermodus. Bewusst: Im Original muss man im Kopf rechnen.
   Der Haken dafür ist in `DEFAULTS` (`scratchpad`) schon vorgesehen, die
   Client-Seite dazu fehlt noch.
-- Keine Diagonalwände. Die gibt es erst in späteren Ausgaben; die acht
-  Quadranten der Erstausgabe kommen ohne aus.
+- Die Schrägen des erweiterten Satzes sind aus einem Foto abgelesen und noch
+  nicht bestätigt; eine von acht fehlt. Siehe oben.
 - Beim Scannen muss das Brett halbwegs gerade im Rahmen liegen. Ab etwa drei
   Grad Verdrehung bricht die Rastererkennung ein — sie setzt achsenparallele
   Linien voraus. Stürzende Linien (Kamera nicht ganz senkrecht) sind dagegen

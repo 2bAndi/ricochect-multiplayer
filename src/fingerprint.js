@@ -32,11 +32,29 @@ const CATALOGS = new Map();
 
 function buildCatalog(set) {
   const entries = allArrangements(set.quadrants).map((arrangement, id) => {
-    const board = composeBoard(arrangement);
+    const board = composeBoard(arrangement, { diagonalRule: set.diagonalRule });
     // Nachschlagetabelle Feld -> Ziel, damit das Bewerten O(1) pro Beobachtung ist.
     const byCell = new Map();
     for (const t of board.targets) byCell.set(t.cell, t);
-    return { id, setId: set.id, setName: set.name, ...board, byCell };
+    // Schlüssel über das, was das Brett SPIELERISCH ausmacht: Wände und
+    // Zielfelder. Nicht über den Namen der Anordnung und nicht über den Satz.
+    //
+    // Beide Richtungen sind wichtig:
+    //
+    // Zwei Sätze können dasselbe physische Brett enthalten (der erweiterte
+    // Satz umfasst die Seiten des Originals). Zählte so ein Doppelgänger als
+    // Konkurrent, wäre der Abstand immer null und nichts je sicher.
+    //
+    // Umgekehrt müssen zwei Bretter, die sich in Wänden ODER Zielfarben
+    // unterscheiden, als Konkurrenten gelten — an beidem hängt die Lösung.
+    const boardKey =
+      String.fromCharCode(...board.walls) +
+      '|' +
+      board.targets
+        .map((t) => `${t.cell}${t.color[0]}${t.symbol[0]}`)
+        .sort()
+        .join(',');
+    return { id, setId: set.id, setName: set.name, ...board, byCell, boardKey };
   });
   const byLayout = new Map();
   for (const e of entries) byLayout.set(e.layout, e);
@@ -130,8 +148,7 @@ export function matchTargets(observed, opts = {}) {
   scored.sort((a, b) => b.score - a.score || b.hits - a.hits);
 
   const best = scored[0];
-  const bestKey = `${best.entry.setId}|${geometryKey(best.entry)}`;
-  const rival = scored.find((c) => `${c.entry.setId}|${geometryKey(c.entry)}` !== bestKey);
+  const rival = scored.find((c) => c.entry.boardKey !== best.entry.boardKey);
   const margin = best.score - (rival ? rival.score : -Infinity);
 
   // Schwelle: Ein einzelnes falsch erkanntes Ziel verschiebt die Punktzahl um
@@ -161,8 +178,9 @@ export function matchTargets(observed, opts = {}) {
 }
 
 /**
- * Schlüssel des physischen Bretts: welche Seite liegt in welcher Ecke.
+ * Lesbarer Schlüssel des Bretts: welche Seite liegt in welcher Ecke.
  * Die Reihenfolge der Aufzählung ist egal, deshalb sortiert.
+ * Für den Abstandsvergleich dient `boardKey`, nicht dieser hier.
  */
 export function geometryKey(entry) {
   return entry.layout.split(' ').slice().sort().join(' ');

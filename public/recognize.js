@@ -162,6 +162,13 @@ export function recognize(img, opts = {}) {
   // Überstrahlung betrifft das ganze Bild, nicht einen einzelnen Roboter.
   if (frame.blownOut > 8) problems.push({ key: 'scanGlare', count: frame.blownOut });
 
+  // Schrägen verändern jede Fahrt. Sind ihre Daten nicht gesichert, darf die
+  // Lösung nicht als gesichert erscheinen — auch wenn das Brett selbst
+  // zweifelsfrei erkannt wurde.
+  if (match.set?.diagonalsUnconfirmed && match.best.diagonals) {
+    problems.push({ key: 'scanDiagonalsUnconfirmed' });
+  }
+
   // Zwei Roboter auf demselben Feld kann es nicht geben.
   const used = new Map();
   for (const [color, cell] of Object.entries(robots)) {
