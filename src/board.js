@@ -73,7 +73,10 @@ function outerWalls(walls) {
 
 // --- Zusammenlegen ----------------------------------------------------------
 
-const facesOfTile = (tile) => QUADRANTS.filter((q) => q.tile === tile);
+const facesOfTile = (tile, quadrants = QUADRANTS) => quadrants.filter((q) => q.tile === tile);
+
+/** Die Plättchennummern eines Satzes, aufsteigend. */
+const tilesOf = (quadrants) => [...new Set(quadrants.map((q) => q.tile))].sort((a, b) => a - b);
 
 /**
  * Setzt ein Brett aus vier Quadrantenseiten zusammen.
@@ -111,42 +114,58 @@ export function composeBoard(arrangement) {
   };
 }
 
-/** Zufällige Anordnung: je eine Seite pro Plättchen, in zufälliger Eckenverteilung. */
-export function randomArrangement(rng) {
+/**
+ * Zufällige Anordnung: je eine Seite pro Plättchen, in zufälliger Eckenverteilung.
+ * `quadrants` erlaubt andere Ausgaben des Spiels — siehe boardsets.js.
+ */
+export function randomArrangement(rng, quadrants = QUADRANTS) {
   const positions = shuffle(rng, [0, 1, 2, 3]);
-  return [1, 2, 3, 4].map((tile, i) => {
-    const faces = facesOfTile(tile);
+  return tilesOf(quadrants).map((tile, i) => {
+    const faces = facesOfTile(tile, quadrants);
     return { quadrant: faces[Math.floor(rng() * faces.length)], qPos: positions[i] };
   });
 }
 
-/** Alle 384 möglichen Anordnungen — für Tests. */
-export function allArrangements() {
-  const out = [];
+/**
+ * Alle möglichen Anordnungen eines Plättchensatzes.
+ *
+ * Beim Originalsatz sind das 2^4 * 4! = 384. Andere Ausgaben können mehr
+ * Seiten je Plättchen haben — deshalb wird die Zahl der Seiten nicht
+ * vorausgesetzt, sondern aus den Daten abgeleitet.
+ */
+export function allArrangements(quadrants = QUADRANTS) {
+  const tiles = tilesOf(quadrants);
+  const faces = tiles.map((tile) => facesOfTile(tile, quadrants));
+
   const perms = [];
   const permute = (rest, acc) => {
     if (!rest.length) return perms.push(acc);
     rest.forEach((p, i) => permute([...rest.slice(0, i), ...rest.slice(i + 1)], [...acc, p]));
   };
-  permute([0, 1, 2, 3], []);
+  permute(tiles.map((_, i) => i), []);
 
-  for (let sides = 0; sides < 16; sides++) {
+  // Alle Kombinationen von Seitenwahlen, gemischtradix statt fest 2^4.
+  const counts = faces.map((f) => f.length);
+  const total = counts.reduce((a, b) => a * b, 1);
+  const out = [];
+  for (let n = 0; n < total; n++) {
+    let rest = n;
+    const choice = counts.map((c) => {
+      const k = rest % c;
+      rest = Math.floor(rest / c);
+      return k;
+    });
     for (const perm of perms) {
-      out.push(
-        [1, 2, 3, 4].map((tile, i) => ({
-          quadrant: facesOfTile(tile)[(sides >> i) & 1],
-          qPos: perm[i],
-        }))
-      );
+      out.push(tiles.map((_, i) => ({ quadrant: faces[i][choice[i]], qPos: perm[i] })));
     }
   }
   return out;
 }
 
-/** Ein zufälliges Original-Brett. */
-export function generateBoard(seed = (Math.random() * 2 ** 32) >>> 0) {
+/** Ein zufälliges Brett aus einem Plättchensatz. */
+export function generateBoard(seed = (Math.random() * 2 ** 32) >>> 0, quadrants = QUADRANTS) {
   const rng = mulberry32(seed);
-  return { seed, ...composeBoard(randomArrangement(rng)) };
+  return { seed, ...composeBoard(randomArrangement(rng, quadrants)) };
 }
 
 // --- Bewegung ---------------------------------------------------------------

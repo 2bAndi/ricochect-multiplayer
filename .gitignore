@@ -1,3 +1,13 @@
 node_modules/
 npm-debug.log*
 .DS_Store
+
+# KI-Zugangsdaten — gehören nie ins Repo
+ai.config.json
+
+# Gelernte Farbprofile und gesammelte Beispiele sind gerätespezifisch
+boardsets/*.profile.json
+boardsets/*.samples.json
+
+# Selbstsigniertes Zertifikat — wird auf jedem Rechner neu erzeugt
+certs/

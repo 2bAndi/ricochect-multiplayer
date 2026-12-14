@@ -599,3 +599,286 @@ canvas#board {
 .entry-head h1 {
   margin: 0 0 8px;
 }
+
+/* ---------- Scan-Seite ---------- */
+
+.scan-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.scan-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  padding-top: max(10px, env(safe-area-inset-top));
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.scan-head h1 {
+  margin: 0;
+  flex: 1 1 auto;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+}
+
+.scan-head a {
+  text-decoration: none;
+}
+
+.scan-main {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px;
+  padding-bottom: max(14px, env(safe-area-inset-bottom));
+  max-width: 720px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+/* Bühne: Sucher und Ergebnis teilen sich denselben Platz. */
+.stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  background: #05070b;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+}
+
+#cam {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #05070b;
+}
+
+#boardCanvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: manipulation;
+}
+
+/* Der Rahmen. Seine Farbe ist eine Aussage über das Ergebnis, nicht über die
+   Bildlage: grau = suche noch, blau = Raster sitzt, grün = Stellung gelesen. */
+.guide {
+  position: absolute;
+  width: 86%;
+  aspect-ratio: 1 / 1;
+  pointer-events: none;
+  --guide-color: rgba(255, 255, 255, 0.5);
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45);
+  transition: box-shadow 0.2s;
+}
+
+.guide[data-state='near'] {
+  --guide-color: var(--accent);
+}
+
+.guide[data-state='good'] {
+  --guide-color: var(--ok);
+  box-shadow:
+    0 0 0 9999px rgba(0, 0, 0, 0.3),
+    0 0 26px rgba(48, 164, 108, 0.6);
+}
+
+.guide .corner {
+  position: absolute;
+  width: 16%;
+  height: 16%;
+  border: 3px solid var(--guide-color);
+  transition: border-color 0.2s;
+}
+
+.guide .tl {
+  top: 0;
+  left: 0;
+  border-right: none;
+  border-bottom: none;
+  border-top-left-radius: 8px;
+}
+
+.guide .tr {
+  top: 0;
+  right: 0;
+  border-left: none;
+  border-bottom: none;
+  border-top-right-radius: 8px;
+}
+
+.guide .br {
+  bottom: 0;
+  right: 0;
+  border-left: none;
+  border-top: none;
+  border-bottom-right-radius: 8px;
+}
+
+.guide .bl {
+  bottom: 0;
+  left: 0;
+  border-right: none;
+  border-top: none;
+  border-bottom-left-radius: 8px;
+}
+
+.stage-hint {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(5, 7, 11, 0.78);
+  border: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--text);
+  white-space: nowrap;
+  max-width: 92%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.scan-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.scan-status {
+  margin: 0;
+  font-size: 14px;
+  color: var(--muted);
+  min-height: 1.4em;
+}
+
+.scan-status.good {
+  color: var(--ok);
+}
+
+.scan-status.warn {
+  color: var(--warn);
+}
+
+.scan-problems {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 3px;
+  font-size: 13px;
+  color: var(--warn);
+}
+
+.scan-problems:empty {
+  display: none;
+}
+
+.scan-hint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.scan-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.file-pick {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+}
+
+.solutions h2 {
+  margin: 4px 0 2px;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+#solutionList {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.solution {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  cursor: pointer;
+}
+
+.solution:hover {
+  border-color: var(--accent);
+}
+
+.solution.unreachable {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.solution.unreachable:hover {
+  border-color: var(--line);
+}
+
+.solution canvas {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+}
+
+.solution-label {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.solution-label strong {
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.solution-label span {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.entry-scan {
+  margin: 2px 0 0;
+  text-align: center;
+  font-size: 13px;
+}
+
+.entry-scan a {
+  color: var(--muted);
+}
+
+.head-actions a.ghost {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}

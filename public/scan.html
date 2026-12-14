@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Brett scannen — Ricochet Robots</title>
+    <link rel="stylesheet" href="style.css" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230b0e14'/><rect x='24' y='24' width='52' height='52' rx='14' fill='%23e5484d'/><circle cx='40' cy='48' r='6' fill='%230b0e14'/><circle cx='60' cy='48' r='6' fill='%230b0e14'/></svg>"
+    />
+  </head>
+  <body class="scan-page">
+    <header class="scan-head">
+      <a href="/" class="ghost small" data-i18n="scanBack"></a>
+      <h1 data-i18n="scanTitle"></h1>
+      <select id="langSel" class="theme-select" data-i18n-title="language"></select>
+    </header>
+
+    <main class="scan-main">
+      <!-- Sucher -->
+      <section id="viewStage" class="stage">
+        <video id="cam" playsinline muted autoplay></video>
+        <div id="guide" class="guide">
+          <span class="corner tl"></span>
+          <span class="corner tr"></span>
+          <span class="corner br"></span>
+          <span class="corner bl"></span>
+        </div>
+        <div id="hint" class="stage-hint"></div>
+      </section>
+
+      <!-- Ergebnis -->
+      <section id="resultStage" class="stage hidden">
+        <canvas id="boardCanvas"></canvas>
+      </section>
+
+      <section class="scan-panel">
+        <p id="status" class="scan-status"></p>
+        <ul id="problems" class="scan-problems"></ul>
+
+        <div id="startActions" class="scan-actions">
+          <button id="startBtn" class="primary" data-i18n="scanStart"></button>
+          <label class="ghost small file-pick">
+            <span data-i18n="scanPickFile"></span>
+            <input id="fileInput" type="file" accept="image/*" capture="environment" hidden />
+          </label>
+        </div>
+
+        <div id="reviewActions" class="scan-actions hidden">
+          <button id="solveBtn" class="primary" data-i18n="scanSolve"></button>
+          <button id="aiBtn" class="ghost small" data-i18n="scanAiRefine"></button>
+          <button id="rescanBtn" class="ghost small" data-i18n="scanAgain"></button>
+        </div>
+
+        <p id="confirmHint" class="scan-hint hidden" data-i18n="scanConfirmHint"></p>
+
+        <div id="solutions" class="solutions hidden">
+          <h2 data-i18n="scanResults"></h2>
+          <p class="scan-hint" data-i18n="scanTapTarget"></p>
+          <ul id="solutionList"></ul>
+        </div>
+
+        <p id="introText" class="scan-hint" data-i18n="scanIntro"></p>
+      </section>
+    </main>
+
+    <script src="scan.js" type="module"></script>
+  </body>
+</html>

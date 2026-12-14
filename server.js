@@ -7,6 +7,7 @@
 // liegen ausschließlich hier.
 
 import http from 'node:http';
+import https from 'node:https';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -15,9 +16,18 @@ import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
 
 import { Room } from './src/game.js';
+import { aiStatus } from './src/ai.js';
+import { askCells, askBoard } from './src/ai-vision.js';
+import { builtinSet, validateSet, normalizeSet, learnProfile, trimSamples } from './src/boardsets.js';
+import { makeCert, certExists, KEY_FILE, CRT_FILE } from './tools/make-cert.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(__dirname, 'public');
+// Brettdaten, Solver und Brett-Erkennung liegen in ./src und werden von
+// Server UND Browser gebraucht (die Scan-Seite rechnet im Gerät). Statt sie
+// zu doppeln, wird ./src mit ausgeliefert — es sind reine ES-Module ohne
+// Serverbezug, und so gibt es garantiert nur eine Wahrheit pro Datei.
+const SRC = path.join(__dirname, 'src');
 const PORT = Number(process.env.PORT || 8080);
 const HOST = process.env.HOST || '0.0.0.0';
 
@@ -68,12 +78,214 @@ function themeIndex(res) {
   });
 }
 
-const server = http.createServer((req, res) => {
+// --- Brett-Sets und Lernen ---------------------------------------------------
+//
+// Ein Satz liegt als JSON in ./boardsets. Der eingebaute Originalsatz kommt
+// aus dem Code und kann nicht gelöscht werden — sein Farbprofil aber schon,
+// das liegt getrennt daneben. So bleibt die Geometrie unantastbar und nur das
+// Aussehen lernt dazu.
+
+// Über RR_SETS_DIR umlenkbar — Tests sollen nicht das echte, über Wochen
+// gelernte Farbprofil mit Werten aus künstlichen Bildern überschreiben.
+const SETS_DIR = process.env.RR_SETS_DIR || path.join(__dirname, 'boardsets');
+
+function ensureSetsDir() {
+  try {
+    fs.mkdirSync(SETS_DIR, { recursive: true });
+  } catch {
+    /* dann eben nicht — Lernen fällt aus, Erkennen läuft weiter */
+  }
+}
+
+function profilePath(id) {
+  return path.join(SETS_DIR, `${id}.profile.json`);
+}
+function samplesPath(id) {
+  return path.join(SETS_DIR, `${id}.samples.json`);
+}
+
+function readJson(file, fallback) {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return fallback;
+  }
+}
+
+/** Alle Sätze: der eingebaute plus jede gültige Datei in ./boardsets. */
+function loadSets() {
+  const sets = [builtinSet()];
+  let files = [];
+  try {
+    files = fs.readdirSync(SETS_DIR).filter((f) => f.endsWith('.json') && !f.includes('.profile.') && !f.includes('.samples.'));
+  } catch {
+    files = [];
+  }
+  for (const file of files) {
+    const raw = readJson(path.join(SETS_DIR, file), null);
+    if (!raw) {
+      console.warn(`Brett-Set "${file}" übersprungen — Datei nicht lesbar.`);
+      continue;
+    }
+    const problems = validateSet(raw);
+    if (problems.length) {
+      console.warn(`Brett-Set "${file}" übersprungen — ${problems.join('; ')}`);
+      continue;
+    }
+    sets.push(normalizeSet(raw));
+  }
+  // Gelernte Profile überschreiben die mitgelieferten.
+  for (const set of sets) {
+    const learned = readJson(profilePath(set.id), null);
+    if (learned?.palette) {
+      set.profile = { palette: { ...set.profile.palette, ...learned.palette }, tuning: { ...set.profile.tuning, ...(learned.tuning || {}) } };
+      set.samples = learned.samples || 0;
+      set.learnedAt = learned.updated || null;
+    }
+  }
+  return sets;
+}
+
+async function learn(req, res) {
+  if (req.method !== 'POST') return json(res, 405, { error: 'Nur POST' });
+  try {
+    const body = JSON.parse(await readBody(req));
+    const setId = String(body.setId || 'original');
+    const sets = loadSets();
+    const set = sets.find((s) => s.id === setId);
+    if (!set) return json(res, 404, { error: `Unbekannter Satz: ${setId}` });
+
+    const incoming = (body.samples || [])
+      .filter((s) => s && typeof s.color === 'string' && Number.isFinite(s.h) && Number.isFinite(s.s))
+      .slice(0, 300)
+      .map((s) => ({
+        class: s.class === 'robot' ? 'robot' : 'printed',
+        color: String(s.color).slice(0, 12),
+        h: Math.round(s.h * 10) / 10,
+        s: Math.round(s.s * 1000) / 1000,
+        v: Math.round((s.v ?? 0) * 1000) / 1000,
+      }));
+    if (!incoming.length) return json(res, 400, { error: 'Keine brauchbaren Beispiele' });
+
+    ensureSetsDir();
+    const store = readJson(samplesPath(setId), { samples: [] });
+    const all = trimSamples([...(store.samples || []), ...incoming]);
+    fs.writeFileSync(samplesPath(setId), JSON.stringify({ samples: all }, null, 1));
+
+    // Gelernt wird immer aus dem Grundprofil heraus, nie aus dem zuletzt
+    // gelernten. Sonst wandern die Farbwerte über viele Durchgänge langsam
+    // davon, ohne dass ein einzelner Schritt auffällig wäre.
+    const base = builtinSet().profile;
+    const { profile, report } = learnProfile(all, set.builtin ? base : set.profile);
+    fs.writeFileSync(
+      profilePath(setId),
+      JSON.stringify({ ...profile, samples: all.length, updated: new Date().toISOString() }, null, 1)
+    );
+
+    return json(res, 200, { setId, samples: all.length, added: incoming.length, profile, report });
+  } catch (err) {
+    return json(res, 400, { error: String(err.message || err) });
+  }
+}
+
+// --- KI-Auswertung ----------------------------------------------------------
+//
+// Der Browser schickt Bildausschnitte, der Server fragt das Modell. Der
+// Schlüssel bleibt hier — im Browser wäre er für jeden im Netz sichtbar.
+
+const AI_BODY_LIMIT = 12 * 1024 * 1024;
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > AI_BODY_LIMIT) {
+        reject(new Error('Anfrage zu groß'));
+        req.destroy();
+        return;
+      }
+      chunks.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
+}
+
+/** "data:image/jpeg;base64,xxx" -> { media_type, data } */
+function fromDataUrl(dataUrl) {
+  const m = String(dataUrl || '').match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
+  if (!m) throw new Error('Bilddaten unbrauchbar');
+  return { media_type: m[1], data: m[2] };
+}
+
+const json = (res, code, body) => {
+  res.writeHead(code, { 'content-type': MIME['.json'], 'cache-control': 'no-store' });
+  res.end(JSON.stringify(body));
+};
+
+async function aiScan(req, res) {
+  if (req.method !== 'POST') return json(res, 405, { error: 'Nur POST' });
+  try {
+    const body = JSON.parse(await readBody(req));
+    if (body.mode === 'cells') {
+      const crops = (body.crops || []).slice(0, 10).map((c) => ({ id: String(c.id).slice(0, 12), ...fromDataUrl(c.image) }));
+      const out = await askCells(crops);
+      return json(res, 200, { mode: 'cells', ...out });
+    }
+    if (body.mode === 'board') {
+      const out = await askBoard(fromDataUrl(body.image));
+      return json(res, 200, { mode: 'board', ...out });
+    }
+    return json(res, 400, { error: 'Unbekannter Modus' });
+  } catch (err) {
+    // Die Meldung geht an die Oberfläche — sie soll sagen, was zu tun ist.
+    return json(res, 502, { error: String(err.message || err) });
+  }
+}
+
+/**
+ * Mit HTTPS starten, wenn RR_HTTPS gesetzt ist.
+ *
+ * Der Grund ist allein die Kamera: Browser geben sie nur im sicheren Kontext
+ * frei. Fürs Spielen im Heimnetz reicht HTTP vollkommen — fürs Scannen vom
+ * Handy nicht.
+ */
+function createServer(handler) {
+  if (!process.env.RR_HTTPS) return http.createServer(handler);
+  if (!certExists()) {
+    const made = makeCert({ quiet: true });
+    if (!made.ok) {
+      console.error('\n  HTTPS angefordert, aber kein Zertifikat vorhanden.\n');
+      console.error('  ' + made.reason.replace(/\n/g, '\n  ') + '\n');
+      console.error('  Ohne HTTPS läuft alles außer der Kamera auf dem Handy.\n');
+      process.exit(1);
+    }
+  }
+  return https.createServer({ key: fs.readFileSync(KEY_FILE), cert: fs.readFileSync(CRT_FILE) }, handler);
+}
+
+const server = createServer((req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
   if (url.pathname === '/themes/index.json') return themeIndex(res);
+  if (url.pathname === '/api/ai-status') return json(res, 200, aiStatus());
+  if (url.pathname === '/api/ai-scan') return void aiScan(req, res);
+  if (url.pathname === '/api/boardsets') return json(res, 200, loadSets());
+  if (url.pathname === '/api/learn') return void learn(req, res);
   let file = url.pathname === '/' ? '/index.html' : url.pathname;
-  const full = path.join(PUBLIC, path.normalize(file).replace(/^(\.\.[/\\])+/, ''));
-  if (!full.startsWith(PUBLIC)) {
+  const clean = path.normalize(file).replace(/^(\.\.[/\\])+/, '');
+
+  // /src/... kommt aus dem Quellordner, alles andere aus public/.
+  const fromSrc = clean.startsWith(`${path.sep}src${path.sep}`) || clean.startsWith('/src/');
+  const root = fromSrc ? __dirname : PUBLIC;
+  const full = path.join(root, clean);
+  if (!full.startsWith(PUBLIC) && !full.startsWith(SRC)) {
+    res.writeHead(403).end('Verboten');
+    return;
+  }
+  // Nur Module ausliefern, nichts anderes aus dem Quellordner.
+  if (fromSrc && path.extname(full) !== '.js') {
     res.writeHead(403).end('Verboten');
     return;
   }
@@ -296,15 +508,22 @@ function localAddresses() {
 
 server.listen(PORT, HOST, () => {
   const nets = localAddresses();
+  const scheme = process.env.RR_HTTPS ? 'https' : 'http';
   console.log('\n  Ricochet Robots läuft.\n');
-  console.log(`  Auf diesem Rechner   http://localhost:${PORT}`);
+  console.log(`  Auf diesem Rechner   ${scheme}://localhost:${PORT}`);
   if (nets.length) {
     for (const { name, address } of nets) {
-      console.log(`  Im Netzwerk          http://${address}:${PORT}   (${name})`);
+      console.log(`  Im Netzwerk          ${scheme}://${address}:${PORT}   (${name})`);
     }
     console.log('\n  Mitspieler im selben Netz öffnen eine der Netzwerk-Adressen.');
     console.log('  Kommen sie nicht durch, blockiert fast immer die Windows-Firewall:');
     console.log('  Node.js für PRIVATE Netzwerke freigeben.\n');
+    if (scheme === 'https') {
+      console.log('  Das Zertifikat ist selbstsigniert: Beim ersten Aufruf warnt der Browser.');
+      console.log('  "Erweitert" und dann fortfahren — danach merkt er es sich.\n');
+    } else {
+      console.log('  Zum Scannen mit der Handykamera braucht es HTTPS:  npm run start:https\n');
+    }
   } else {
     console.log('\n  Keine Netzwerkadresse gefunden — nur lokal erreichbar.\n');
   }

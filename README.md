@@ -282,15 +282,208 @@ Vollständige Anleitung samt fertiger Prompts: **`public/themes/README.md`**.
 
 ---
 
+## Brett scannen (Foto → Lösung)
+
+Auf `/scan.html` — Verweis steht auf der Startseite und in der Seitenleiste.
+
+Kamera von oben auf das Brett halten, das Brett in den Rahmen einpassen. Wird
+der Rahmen grün, löst die Kamera von selbst aus, und die Stellung erscheint als
+digitales Brett mit der kürzesten Lösung für jedes der 17 Zielfelder.
+
+**Der Rahmen wird nicht grün, weil das Brett hineinpasst, sondern weil die
+Stellung bereits gelesen ist.** Jedes Sucherbild wird ausgewertet; erst wenn
+Raster, Brettzuordnung und alle fünf Figuren stimmen, schaltet die Anzeige auf
+Grün. Dadurch kann die Automatik keine unbrauchbare Aufnahme machen — sie löst
+ja erst aus, wenn das Ergebnis schon da ist.
+
+### Warum die Wände nicht aus dem Foto gelesen werden
+
+Wände sind dünne Striche auf Kanten zwischen Feldern: perspektivisch verzerrt,
+halb im Schatten, teils von Figuren verdeckt. Aus einem Handyfoto sind sie das
+Unzuverlässigste überhaupt — und gleichzeitig das, worauf jede Lösung steht.
+
+Stattdessen dienen die **17 Zielfelder als Fingerabdruck**. Sie sind groß,
+farbig und mitten im Feld. Steht fest, welche der 384 Anordnungen vorliegt,
+kommen alle Wände exakt aus `src/quadrants.js` — aus Daten, nicht aus
+Bildverarbeitung. Dass das reicht, ist Kombinatorik: Schon die reinen
+Positionen der Ziele bestimmen die Anordnung eindeutig, mit Farbe so deutlich,
+dass ein halbes Dutzend Fehlerkennungen nichts ausmacht (`test/fingerprint-test.js`
+misst das).
+
+Nebenbei fällt die Drehung mit ab: Ein um 90 Grad gedrehtes Brett *ist* eine
+andere der 384 Anordnungen.
+
+### Roboter erkennen, ohne Roboter zu erkennen
+
+Die Bildauswertung entscheidet gar nicht, ob ein farbiges Feld eine Figur oder
+ein Aufdruck ist. Sie sammelt nur ein: *hier liegt Farbe, und zwar diese*.
+Erst der Abgleich trennt beides — die 17 Zielpositionen sind nach der
+Zuordnung bekannt, also **muss** jedes farbige Feld, das keine Zielposition
+ist, eine Figur sein. Das Brett erklärt das Bild, nicht umgekehrt.
+
+Übrig bleibt genau ein schwieriger Fall: eine Figur, die auf einem Zielfeld
+**ihrer eigenen Farbe** steht. Dann hilft, dass eine Plastikfigur das Feld fast
+ganz bedeckt (gleichmäßige Fläche), ein Aufdruck aber nur rund ein Drittel
+(Kante im Bild). Der Silberroboter ist aus demselben Grund der schwierigste: Er
+hat keine Farbe, über die er sich verraten könnte.
+
+### Was zugesichert ist
+
+`test/vision-test.js` und `test/fingerprint-test.js` prüfen in jedem Szenario
+zwei Dinge, und das sind die eigentlichen Versprechen:
+
+- **Nie sicher und falsch.** Wird ein Brett als sicher erkannt gemeldet, stimmt
+  es. In keinem Szenario kam ein Gegenbeispiel vor — auch nicht bei
+  absichtlichem Unsinn im Bild.
+- **Kein stiller Fehlgriff.** Jeder falsch gesetzte Roboter wird gemeldet. Ein
+  unvollständiges Ergebnis ist harmlos, weil die Stellung ohnehin zur
+  Bestätigung angezeigt wird; ein falsches, das sich für richtig hält, wäre der
+  eine Fehler, den man nicht bemerken kann.
+
+Die Erkennung ist damit bewusst eher kleinlaut als selbstbewusst. Korrigieren
+geht durch Antippen: Roboter antippen, dann ein Feld.
+
+### Kamera am Handy braucht HTTPS
+
+Browser geben die Kamera nur im sicheren Kontext frei — über HTTPS oder auf
+`localhost`. Auf `http://192.168.x.x:8080` gibt es `navigator.mediaDevices`
+gar nicht erst.
+
+```bash
+npm run start:https
+```
+
+Beim ersten Start wird ein selbstsigniertes Zertifikat erzeugt (`npm run cert`
+erzeugt es einzeln). Dafür wird `openssl` benutzt — unter Windows liegt es bei
+jeder Git-Installation dabei. Das Zertifikat trägt alle lokalen IP-Adressen als
+Alternativnamen; ohne die lehnt das Handy die Verbindung ab, statt nur zu
+warnen. Beim ersten Aufruf warnt der Browser trotzdem: einmal "Erweitert" und
+fortfahren, danach merkt er es sich.
+
+Ohne HTTPS bleibt der Umweg: Foto mit der Kamera-App aufnehmen und auf der
+Scan-Seite hochladen. Das funktioniert über HTTP und braucht nichts weiter.
+
+---
+
+## Brett-Sets und Dazulernen
+
+Ricochet Robots gibt es in mehreren Auflagen. Das Konzept ist immer gleich —
+vier doppelseitige Plättchen, 17 Ziele, fünf Figuren —, aber Layouts und Farben
+unterscheiden sich. Deshalb liegen beide getrennt (`src/boardsets.js`):
+
+| | was es ist | woher es kommt |
+|---|---|---|
+| `quadrants` | die Geometrie: welche Wände, welche Ziele, wo | feste Daten, nie aus Bildern |
+| `profile` | das Aussehen: Farbtöne, Schwellen | wird gelernt |
+
+Beim Erkennen werden **alle** Sätze durchprobiert und der beste gewinnt; das
+kostet fast nichts. Gemessen wird dagegen mit **einem** Profil — vor der Kamera
+liegt ja immer genau ein Brett in genau einem Licht.
+
+### Eine weitere Auflage aufnehmen
+
+Eine JSON-Datei in `boardsets/` ablegen, Aufbau wie der eingebaute Satz:
+
+```json
+{
+  "id": "auflage-2013",
+  "name": "Ausgabe 2013",
+  "quadrants": [
+    { "name": "1A", "tile": 1,
+      "walls": [[1,0,"E"], [4,1,"NW"]],
+      "goals": [[4,1,"red","circle"]] }
+  ]
+}
+```
+
+Der Server prüft beim Start: vier Plättchen, mindestens zwei Seiten je
+Plättchen, vier Ziele je Seite (fünf mit Wirbel), Wandangaben aus N/E/S/W.
+Was nicht durchkommt, wird mit Begründung übersprungen statt stillschweigend
+ignoriert.
+
+### Wie gelernt wird
+
+Auf *Lösungen berechnen* zu drücken heißt: Die Stellung stimmt so. Genau dann —
+und nur dann — sind die gemessenen Farbwerte **beschriftete Beispiele**: Für
+jedes farbige Feld ist jetzt bekannt, was dort liegt. Diese Werte gehen an
+`/api/learn`, landen in `boardsets/<id>.samples.json` und ergeben ein neues
+Farbprofil.
+
+Bewusst vorsichtig, denn ein Lernschritt in die falsche Richtung verstärkt sich
+selbst:
+
+- Mindestens sechs Beispiele je Farbe, sonst keine Änderung.
+- Höchstens 12 Grad Farbtonverschiebung pro Durchgang.
+- Gelernt wird immer aus dem **Grundprofil** heraus, nie aus dem zuletzt
+  gelernten — sonst wandern die Werte über viele Durchgänge davon.
+- Die Sättigungsschwelle wird nur **gesenkt**, nie angehoben. Ein übersehenes
+  Ziel kommt gar nicht erst zur Bestätigung und könnte deshalb nie wieder
+  gelernt werden.
+- Die Farbspanne wird nie enger als ab Werk: Eine Beleuchtung, die beim Sammeln
+  nicht vorkam, soll nicht herausfallen.
+
+Gelerntes liegt neben dem Satz (`<id>.profile.json`) und ist in `.gitignore` —
+es gehört zum Gerät und zum Licht, nicht zum Projekt.
+
+---
+
+## KI-Auswertung (optional)
+
+Die rechnerische Erkennung liefert das Brett praktisch immer richtig, weil es
+aus Daten kommt. Wo sie an Grenzen stößt, sind **einzelne Felder**: der
+Silberroboter, eine Figur auf einem gleichfarbigen Ziel, eine überstrahlte
+Stelle.
+
+Genau diese Felder bekommt ein Bildmodell vorgelegt — einzeln, als Ausschnitt
+mit Rand, mit einer Frage, die kein Abzählen verlangt: *Steht da eine Figur
+oder ist das ein Aufdruck?* Darin sind Bildmodelle gut. Wo im Raster das Feld
+liegt, weiß die Rechnung besser; Modelle verschätzen sich bei "zweite Reihe,
+elfte Spalte" erfahrungsgemäß. Deshalb trägt die KI nur den Teil bei, in dem
+sie stark ist.
+
+Eingerichtet wird über `ai.config.json` neben der `package.json` (in
+`.gitignore`) oder über Umgebungsvariablen:
+
+```json
+{ "provider": "anthropic", "model": "<Modellname>", "apiKey": "sk-ant-..." }
+```
+
+```json
+{ "provider": "openai-compatible", "baseUrl": "http://localhost:11434", "model": "<Modellname>" }
+```
+
+`openai-compatible` passt auf alles, was `/v1/chat/completions` spricht: Ollama,
+LM Studio, vLLM, OpenRouter. Damit läuft die Nachprüfung auch vollständig im
+eigenen Netz, ohne Cloud und ohne Kosten.
+
+Der Schlüssel bleibt auf dem Server — im Browser wäre er für jeden im Netz
+lesbar, der die Seite aufruft. Ohne Einrichtung bleibt alles still: Die
+Schaltfläche ist ausgegraut, der Rest funktioniert unverändert.
+
+Absichtlich **kein** fest eingebauter Modellname: Modellnamen veralten, und ein
+verdrahteter Name, den es nicht mehr gibt, ist schwerer zu finden als eine
+klare Fehlermeldung.
+
+
+---
+
 ## Tests
 
 ```bash
-npm test                  # Sprachen + Quadranten + Solver (~7 min, fast alles der Solver)
-node test/i18n-test.js    # nur die Sprachdateien (Millisekunden)
-node test/board-test.js   # nur die Brett-Prüfungen (Sekunden)
-node server.js &          # für den End-to-End-Test
-node test/e2e.js          # zwei Clients spielen drei komplette Runden
+npm test             # schnell (~2 s): Sprachen, Quadranten, Brett-Erkennung, Brett-Sets
+npm run test:all     # alles, inklusive Browser- und Bildtests (mehrere Minuten)
+
+node test/e2e.js         # zwei Clients spielen drei komplette Runden
+node test/game-smoke.js  # Spielseite im Browser: Raum, Partie, Brett wird gezeichnet
+node test/vision-test.js # Bildauswertung an künstlichen Brettfotos
+node test/scan-e2e.js    # Scan-Seite mit vorgetäuschter Kamera, vom Auslösen bis zur Lösung
+node test/test.js        # Solver gegen eine dumme Referenz (~7 min)
 ```
+
+Die Browser- und Bildtests brauchen Playwright (`npm i -D playwright &&
+npx playwright install chromium`); ist es nicht da, überspringen sie sich
+selbst statt fehlzuschlagen. `test/scan-e2e.js` braucht zusätzlich `ffmpeg`,
+um das Kamera-Testvideo zu bauen.
 
 `test/i18n-test.js` prüft, dass alle Sprachen dieselben Schlüssel und dieselben
 Platzhalter haben und dass jeder Schlüssel, den der Server verschickt, auch
@@ -306,6 +499,27 @@ keine eingemauerte Zelle.
 `test/test.js` prüft rund 1.700 Stellungen: Es vergleicht den Solver bis Tiefe 5
 mit einer bewusst dummen Referenz-Breitensuche und spielt jede gelieferte
 Zugfolge nach.
+
+
+`test/fingerprint-test.js` prüft die Brett-Erkennung gegen alle 384
+Anordnungen, mit absichtlich gestörten Beobachtungen: verdeckte Ziele,
+vertauschte Farben, Rasterfehler. Die harte Zusicherung ist nicht "findet
+immer das Richtige", sondern **"meldet nie etwas Falsches als sicher"**.
+
+`test/boardsets-test.js` legt eine zweite Auflage daneben (dieselben Layouts,
+andere Zielfarben — der härteste Fall) und prüft, dass die richtige gewählt
+wird. Dazu die Lernregeln: Verschiebung begrenzt, Schwelle nie angehoben,
+Spanne nie enger, zu wenige Beispiele ändern nichts.
+
+`test/vision-test.js` erzeugt künstliche Brettfotos (`test/fixtures/fake-photo.js`)
+und verschlechtert sie gezielt: Perspektive, Drehung, Unschärfe, Rauschen,
+Lichtverlauf, Glanzfleck. Gemessen wird Brett- und Robotererkennung — und in
+jedem Szenario, dass kein Fehler stillschweigend passiert.
+
+`test/scan-e2e.js` gibt Chromium eine Videodatei als Kamera und läuft die
+Scan-Seite durch, wie sie am Handy abläuft: Kamera an, Rahmen wird von selbst
+grün, Auslösung von selbst, Stellung steht da, Lösungen werden gerechnet,
+Vorführung läuft.
 
 `test/e2e.js` fährt einen kompletten Spielablauf gegen den laufenden Server:
 Beitreten, Rechteprüfung, Bieten, Gebot-nicht-erhöhen, Reihenfolge der
@@ -325,3 +539,10 @@ nach und vergleicht es mit dem, was der Server meldet.
   Client-Seite dazu fehlt noch.
 - Keine Diagonalwände. Die gibt es erst in späteren Ausgaben; die acht
   Quadranten der Erstausgabe kommen ohne aus.
+- Beim Scannen muss das Brett halbwegs gerade im Rahmen liegen. Ab etwa drei
+  Grad Verdrehung bricht die Rastererkennung ein — sie setzt achsenparallele
+  Linien voraus. Stürzende Linien (Kamera nicht ganz senkrecht) sind dagegen
+  abgedeckt.
+- Eine neue Auflage muss noch von Hand als JSON eingetragen werden. Die
+  Plättchen abzufotografieren und die Layouts daraus abzuleiten wäre der
+  nächste Schritt — die Datenstruktur dafür steht bereits.

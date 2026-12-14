@@ -9,9 +9,15 @@
   },
   "scripts": {
     "start": "node server.js",
-    "test": "node test/i18n-test.js && node test/board-test.js && node test/test.js"
+    "test": "node test/i18n-test.js && node test/board-test.js && node test/fingerprint-test.js && node test/boardsets-test.js",
+    "test:vision": "node test/vision-test.js",
+    "test:scan": "node test/scan-e2e.js",
+    "test:all": "npm test && node test/e2e.js && node test/game-smoke.js && node test/vision-test.js && node test/scan-e2e.js && node test/test.js",
+    "test:deep": "node test/test.js",
+    "start:https": "node tools/start-https.js",
+    "cert": "node tools/make-cert.js"
   },
   "dependencies": {
-    "ws": "^8.18.0"
+    "ws": "^8.23.2"
   }
 }
