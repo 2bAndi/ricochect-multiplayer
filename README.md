@@ -363,6 +363,58 @@ fortfahren, danach merkt er es sich.
 Ohne HTTPS bleibt der Umweg: Foto mit der Kamera-App aufnehmen und auf der
 Scan-Seite hochladen. Das funktioniert über HTTP und braucht nichts weiter.
 
+### Was echte Fotos gezeigt haben
+
+Die synthetischen Testbilder prüfen, ob die Verfahren rechnen. Ob sie zur
+Wirklichkeit passen, können sie nicht prüfen — und genau da lagen die Fehler.
+Drei Dinge fielen erst an echten Aufnahmen auf:
+
+**Grün lag außerhalb des angenommenen Bereichs.** Das gedruckte Grün ist ein
+Limettengrün bei etwa 78 Grad auf dem Farbkreis; angenommen waren 135 Grad mit
+45 Grad Spielraum, also ab 90 Grad aufwärts. Ergebnis: nicht ein einziges
+grünes Ziel wurde gefunden — lautlos, auf jedem Brett. Der Farbbereich reicht
+jetzt von 55 bis 165 Grad und deckt beide Grüntöne ab.
+
+**Die Kachelschraffur wurde als Gelb gelesen.** Die Felder sind nicht weiß,
+sondern beige schraffiert. Über ein Feld gemittelt ergibt das einen schwach
+gesättigten gelblichen Ton — das Profil eines blassen gelben Ziels. Die
+Erkennung zählt deshalb jetzt die EINZELNEN kräftig gefärbten Pixel statt den
+Mittelwert zu nehmen: Die Schraffur hat fast keine, ein gedrucktes Symbol hat
+einen klaren Fleck, eine Figur fast das ganze Feld. Ein Mittelwert kann
+"überall ein bisschen Farbe" und "an einer Stelle richtig Farbe" nicht
+unterscheiden, eine Zählung schon.
+
+**Die fünfte Figur ist nicht immer silbern.** Es gibt sie auch in Schwarz. Die
+Suche verlangte "grau, aber nicht zu dunkel" und warf eine schwarze Figur jedes
+Mal weg. Dazu kam, dass eine glänzende Figur eine dunkle Mitte und einen
+helleren Rand hat — was die Strafe für ungleichmäßige Felder auslöste, die
+eigentlich den gedruckten Wirbel abweisen sollte. Der Wirbel wird jetzt über
+Mitte und Ring getrennt abgewiesen, und die Strafe ist entsprechend klein.
+
+Dass die Strafe überhaupt so hoch war, lag an einem Fehler im Testbild: Der
+Wirbel war dort als flächiger dunkler Klotz gemalt statt als Spirale mit hellem
+Karton dazwischen. Damit prüfte der Test eine Schwierigkeit, die es in
+Wirklichkeit nicht gibt — und verleitete dazu, gegen ein Gespenst zu
+optimieren. Das Testbild ist korrigiert.
+
+Nach diesen Korrekturen wurden auch die synthetischen Ergebnisse besser, nicht
+nur die echten: leicht gedrehte Aufnahmen von 8 auf 11 von 12, stürzende Linien
+von 6 auf 9, Glanzfleck von 11 auf 12.
+
+### Werkzeuge zum Nachmessen
+
+Wenn eine andere Auflage nicht erkannt wird, lohnt Messen vor Raten:
+
+```bash
+node test/fixtures/farbmessung.mjs foto.jpg   # Farbtöne: wo liegen die Häufungen?
+node test/fixtures/echtfoto.mjs foto.jpg      # was die Erkennung sieht, Feld für Feld
+node test/fixtures/vergleich.mjs foto.jpg vergleich.png   # Foto und Ergebnis nebeneinander
+```
+
+Die Farbmessung war es, die den Grünton gefunden hat. Vorher waren es drei
+Runden erfolgloses Schraubendrehen an Schwellen.
+
+
 ---
 
 ## Brett-Sets und Dazulernen
@@ -441,11 +493,14 @@ liegt, weiß die Rechnung besser; Modelle verschätzen sich bei "zweite Reihe,
 elfte Spalte" erfahrungsgemäß. Deshalb trägt die KI nur den Teil bei, in dem
 sie stark ist.
 
-Eingerichtet wird über `ai.config.json` neben der `package.json` (in
-`.gitignore`) oder über Umgebungsvariablen:
+### Einrichten
+
+`ai.config.example.json` nach `ai.config.json` kopieren (liegt neben der
+`package.json`, steht in `.gitignore`) und den Schlüssel eintragen. Alternativ
+über Umgebungsvariablen: `AI_PROVIDER`, `AI_MODEL`, `AI_API_KEY`.
 
 ```json
-{ "provider": "anthropic", "model": "<Modellname>", "apiKey": "sk-ant-..." }
+{ "provider": "anthropic", "model": "claude-haiku-5-5", "apiKey": "sk-ant-..." }
 ```
 
 ```json
@@ -453,16 +508,43 @@ Eingerichtet wird über `ai.config.json` neben der `package.json` (in
 ```
 
 `openai-compatible` passt auf alles, was `/v1/chat/completions` spricht: Ollama,
-LM Studio, vLLM, OpenRouter. Damit läuft die Nachprüfung auch vollständig im
-eigenen Netz, ohne Cloud und ohne Kosten.
+LM Studio, vLLM, OpenRouter. Damit läuft die Nachprüfung vollständig im eigenen
+Netz, ohne Cloud und ohne Kosten.
 
 Der Schlüssel bleibt auf dem Server — im Browser wäre er für jeden im Netz
 lesbar, der die Seite aufruft. Ohne Einrichtung bleibt alles still: Die
 Schaltfläche ist ausgegraut, der Rest funktioniert unverändert.
 
-Absichtlich **kein** fest eingebauter Modellname: Modellnamen veralten, und ein
-verdrahteter Name, den es nicht mehr gibt, ist schwerer zu finden als eine
-klare Fehlermeldung.
+### Welches Modell
+
+Die Vorgabe ist **`claude-haiku-5-5`**, und zwar bewusst das kleinste.
+
+Gefragt wird pro Feld: *Figur oder Aufdruck?* Das ist eine leichte Bildfrage auf
+einem kleinen Ausschnitt — da liegt ein kleines Modell so gut wie ein großes,
+ist aber deutlich schneller und um ein Vielfaches günstiger. Ein großes Modell
+bringt hier nichts, weil die Aufgabe nicht am Denkvermögen hängt, sondern am
+Hinsehen.
+
+Umstellen ohne Codeänderung, falls es im Alltag danebenliegt:
+
+| Modell | wofür |
+|---|---|
+| `claude-haiku-5-5` | Vorgabe — schnellste und günstigste Stufe mit Bildeingabe |
+| `claude-sonnet-5-5` | ausgewogen |
+| `claude-opus-5-5` | stärker |
+| `claude-fable-5-2` | am stärksten, am teuersten |
+
+Im Code steht **kein** fest verdrahteter Modellname: Modellnamen veralten, und
+ein Name, den es nicht mehr gibt, ist als Fehler schwerer zu finden als eine
+klare Meldung beim Start.
+
+### Wofür die KI *nicht* zuständig ist
+
+Das Spiel selbst kommt ohne aus, und das ist kein Versäumnis. Der Solver
+(`src/solver.js`) rechnet die **beweisbar kürzeste** Lösung über eine
+Breitensuche — ein Sprachmodell könnte das Ergebnis bestenfalls erraten und
+hätte keinen Beweis dafür. Auch die Brettzuordnung bleibt Rechnung: Sie kommt
+aus den Plättchendaten und ist damit exakt, nicht geschätzt.
 
 
 ---
@@ -475,6 +557,7 @@ npm run test:all     # alles, inklusive Browser- und Bildtests (mehrere Minuten)
 
 node test/e2e.js         # zwei Clients spielen drei komplette Runden
 node test/game-smoke.js  # Spielseite im Browser: Raum, Partie, Brett wird gezeichnet
+node test/photo-test.js  # Erkennung an zwei ECHTEN Fotos desselben Bretts
 node test/vision-test.js # Bildauswertung an künstlichen Brettfotos
 node test/scan-e2e.js    # Scan-Seite mit vorgetäuschter Kamera, vom Auslösen bis zur Lösung
 node test/test.js        # Solver gegen eine dumme Referenz (~7 min)
@@ -510,6 +593,13 @@ immer das Richtige", sondern **"meldet nie etwas Falsches als sicher"**.
 andere Zielfarben — der härteste Fall) und prüft, dass die richtige gewählt
 wird. Dazu die Lernregeln: Verschiebung begrenzt, Schwelle nie angehoben,
 Spanne nie enger, zu wenige Beispiele ändern nichts.
+
+`test/photo-test.js` läuft über zwei echte Aufnahmen desselben Bretts, um 90
+Grad gegeneinander gedreht fotografiert. Die Prüfung kommt ohne Handarbeit aus
+und ist trotzdem hart: **Beide Aufnahmen müssen dieselbe Stellung ergeben, exakt
+um 90 Grad gedreht.** Fünf Figuren auf 256 Feldern treffen sich nicht zufällig —
+und niemand musste die richtige Lösung von Hand eintragen, die Fotos bestätigen
+sich gegenseitig.
 
 `test/vision-test.js` erzeugt künstliche Brettfotos (`test/fixtures/fake-photo.js`)
 und verschlechtert sie gezielt: Perspektive, Drehung, Unschärfe, Rauschen,

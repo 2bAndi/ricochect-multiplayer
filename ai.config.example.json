@@ -1,0 +1,24 @@
+{
+  "_hinweis": "Kopie dieser Datei als ai.config.json anlegen und den Schluessel eintragen. ai.config.json steht in .gitignore und landet nie im Repo.",
+
+  "provider": "anthropic",
+  "model": "claude-haiku-5-5",
+  "apiKey": "HIER-DEINEN-SCHLUESSEL-EINTRAGEN",
+
+  "_modellwahl": [
+    "Gefragt wird pro Feld: Figur oder Aufdruck? Das ist eine leichte Bildfrage,",
+    "bei der ein kleines Modell so gut liegt wie ein grosses - nur viel schneller",
+    "und um ein Vielfaches guenstiger. Deshalb claude-haiku-5-5 als Vorgabe.",
+    "Wenn es im Alltag danebenliegt, ohne Codeaenderung umstellen auf:",
+    "  claude-sonnet-5-5   ausgewogen",
+    "  claude-opus-5-5     staerker",
+    "  claude-fable-5-2    am staerksten, am teuersten"
+  ],
+
+  "_lokale_alternative": {
+    "provider": "openai-compatible",
+    "baseUrl": "http://localhost:11434",
+    "model": "<Name des Vision-Modells in Ollama>",
+    "_hinweis": "Alles was /v1/chat/completions spricht: Ollama, LM Studio, vLLM, OpenRouter. Kein Schluessel noetig, keine Cloud, keine Kosten."
+  }
+}

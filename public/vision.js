@@ -32,16 +32,40 @@ export const SIZE = 16;
 // zueinander, deshalb liegen deren Grenzen bewusst asymmetrisch.
 // Kalibrierbar: calibrate() überschreibt sie zur Laufzeit.
 export const PALETTE = {
-  red: { hue: 2, spread: 22 },
-  yellow: { hue: 48, spread: 20 },
-  green: { hue: 135, spread: 45 },
-  blue: { hue: 213, spread: 40 },
+  // Gemessen an gedruckten Brettern, nicht geschätzt.
+  //
+  // Grün ist der heikle Fall: Je nach Auflage ist es ein sattes Grün (um 135°)
+  // oder ein Limettengrün (um 78°). Der Bereich deckt deshalb beides ab und
+  // reicht entsprechend weit nach unten.
+  //
+  // Rot und Gelb sind dafür eng gefasst. Der Grund ist die Kachelgrafik: Die
+  // beige Schraffur vieler Bretter liegt bei etwa 25° und würde sonst als
+  // blasses Gelb oder dunkles Rot gelesen — auf jedem zweiten leeren Feld.
+  red: { hue: 358, spread: 20 },
+  yellow: { hue: 45, spread: 17 },
+  green: { hue: 110, spread: 55 },
+  blue: { hue: 218, spread: 36 },
 };
 
 export const TUNING = {
-  // Ab dieser Sättigung gilt ein Feld als farbig. Gedruckte Ziele mischen
-  // sich mit dem hellen Untergrund, ihre Mittelwerte sind deutlich blasser
-  // als die Figuren — die Schwelle muss die blasseren noch mitnehmen.
+  // --- Farbige Felder finden ------------------------------------------------
+  //
+  // Nicht über den Mittelwert des Feldes, sondern über die EINZELNEN Pixel.
+  //
+  // Der Grund steckt im gedruckten Brett: Die Kacheln sind nicht weiß, sondern
+  // tragen eine beige Schraffur. Über ein ganzes Feld gemittelt ergibt das
+  // einen leicht gelblichen, schwach gesättigten Ton — also genau das Profil
+  // eines blassen gelben Ziels. Ein Mittelwert kann beides nicht trennen:
+  // "überall ein bisschen Farbe" und "an einer Stelle richtig Farbe" liefern
+  // dieselbe Zahl.
+  //
+  // Zählt man stattdessen, WIE VIELE Pixel kräftig gefärbt sind, fällt die
+  // Unterscheidung von selbst: Die Schraffur hat fast keine, ein gedrucktes
+  // Symbol hat einen klaren Fleck, eine Figur fast das ganze Feld.
+  pixelMinSaturation: 0.38,
+  pixelMinValue: 0.18,
+  minColoredFraction: 0.05,
+  // Nur noch Rückfallebene für Bilder ohne kräftige Pixel.
   minSaturation: 0.17,
   // Der Silberroboter ist nicht farbig, sondern dunkler und grauer als der
   // Karton. Das allein genügt aber nicht: Der Wirbel in der Ecke und Felder
@@ -53,12 +77,20 @@ export const TUNING = {
   // den Testbildern: Figur ~0,07, gedruckter Wirbel ~0,26.
   silverMaxSaturation: 0.16,
   silverDarkerBy: 0.1,
-  silverSpreadPenalty: 1.5,
+  silverSpreadPenalty: 0.5,
   silverMinScore: 0.04,
+  silverMinConfidentScore: 0.1,
+  silverMinMargin: 0.08,
   // Untergrenze gegen "Tisch im Bild": Ragt der dunkle Untergrund neben dem
   // Brett in ein Randfeld, ist das dunkel und gleichmäßig — also genau das
-  // Profil des Silberroboters. Der ist aber hellgrau, nicht fast schwarz.
-  silverMinRelativeValue: 0.45,
+  // Profil der fünften Figur.
+  //
+  // Die Grenze liegt bewusst sehr tief, denn die fünfte Figur ist nicht in
+  // jeder Ausgabe silbern: Es gibt sie auch in Schwarz. Eine Schwelle, die
+  // "hellgrau" verlangt, wirft eine schwarze Figur weg — und zwar jedes Mal,
+  // also unbemerkt systematisch. Gegen Tischränder hilft ohnehin eher die
+  // Gleichmäßigkeit (Mitte UND Ring dunkel) als die Helligkeit.
+  silverMinRelativeValue: 0.08,
   // Dieselbe Überlegung für die Farbigen: Sättigung spricht für eine Figur,
   // Streuung dagegen. Gedruckte Ziele liegen bei 0,18..0,24 Streuung,
   // Figuren bei 0,07..0,09 — der Faktor trennt beides deutlich.
@@ -365,6 +397,14 @@ export function sampleCells(img, grid) {
       let rl = 0;
       let rn = 0;
 
+      // Kräftig gefärbte Pixel sammeln: Anzahl und Richtung auf dem Farbkreis.
+      // Der Farbton wird als Vektorsumme geführt, sonst mitteln sich 350° und
+      // 10° zu 180° — also Rot und Rot zu Türkis.
+      let satCount = 0;
+      let hx = 0;
+      let hy = 0;
+      let satSum = 0;
+
       for (let y = ay; y <= by; y++) {
         const inCenterY = Math.abs(y - my) <= chy;
         for (let x = ax; x <= bx; x++) {
@@ -389,6 +429,16 @@ export function sampleCells(img, grid) {
             rl += v;
             rn++;
           }
+
+          const mn = Math.min(r, g, b) / 255;
+          const sat = v === 0 ? 0 : (v - mn) / v;
+          if (sat >= TUNING.pixelMinSaturation && v >= TUNING.pixelMinValue) {
+            const hue = rgbToHsv(r, g, b).h * (Math.PI / 180);
+            hx += Math.cos(hue);
+            hy += Math.sin(hue);
+            satSum += sat;
+            satCount++;
+          }
         }
       }
       if (!n) n = 1;
@@ -406,6 +456,16 @@ export function sampleCells(img, grid) {
         centerV: cn ? cl / cn : mean,
         ringV: rn ? rl / rn : mean,
         samples: n,
+        // Anteil kräftig gefärbter Pixel und deren gemeinsamer Farbton.
+        // `coloredHue` ist nur aussagekräftig, wenn `coloredFraction` nennenswert
+        // ist — bei drei zufälligen Pixeln sagt eine Richtung nichts.
+        coloredFraction: satCount / n,
+        coloredHue: satCount ? (((Math.atan2(hy, hx) * 180) / Math.PI) + 360) % 360 : 0,
+        coloredSaturation: satCount ? satSum / satCount : 0,
+        // Wie einig sich die gefärbten Pixel über den Farbton sind: 1 = alle
+        // gleich, 0 = über den ganzen Kreis verteilt (also wohl kein Symbol,
+        // sondern Rauschen oder eine Kante).
+        hueAgreement: satCount ? Math.hypot(hx, hy) / satCount : 0,
       };
     }
   }
@@ -473,33 +533,38 @@ export function findColored(cells) {
     if (CENTER_CELLS.has(cell)) continue;
     const c = cells[cell];
 
-    if (c.s >= TUNING.minSaturation) {
+    // Genug kräftig gefärbte Pixel, und sind sie sich über den Farbton einig?
+    if (c.coloredFraction >= TUNING.minColoredFraction && c.hueAgreement >= 0.55) {
       let bestColor = null;
       let bestDist = Infinity;
       for (const [name, ref] of Object.entries(PALETTE)) {
-        const d = hueDistance(c.h, ref.hue);
+        const d = hueDistance(c.coloredHue, ref.hue);
         if (d < bestDist && d <= ref.spread) {
           bestDist = d;
           bestColor = name;
         }
       }
       if (bestColor) {
-        // Gewicht aus zwei Teilen: Wie genau der Farbton passt, und wie weit
-        // die Sättigung über der Schwelle liegt. Beides 0..1, multipliziert.
+        // Gewicht aus drei Teilen, alle 0..1: Wie genau der Farbton passt, wie
+        // viel Fläche er einnimmt, und wie einig sich die Pixel sind.
         const hueFit = 1 - bestDist / PALETTE[bestColor].spread;
-        const satFit = Math.min(1, (c.s - TUNING.minSaturation) / 0.25);
+        const areaFit = Math.min(1, c.coloredFraction / 0.25);
         colored.push({
           cell,
           color: bestColor,
-          weight: Math.max(0.15, 0.35 + 0.65 * hueFit * (0.4 + 0.6 * satFit)),
-          hue: c.h,
-          saturation: c.s,
+          weight: Math.max(0.15, 0.3 + 0.7 * hueFit * (0.35 + 0.45 * areaFit + 0.2 * c.hueAgreement)),
+          hue: c.coloredHue,
+          saturation: c.coloredSaturation,
+          fraction: c.coloredFraction,
+          agreement: c.hueAgreement,
           value: c.v,
           spread: c.spread,
         });
+        continue;
       }
-      continue;
     }
+
+    if (c.s >= TUNING.minSaturation && c.coloredFraction >= TUNING.minColoredFraction) continue;
 
     // Graues, dunkleres Feld: Kandidat für den Silberroboter.
     //
@@ -530,10 +595,17 @@ export function findColored(cells) {
   // beste verfügbare Auskunft — und die Oberfläche fragt ohnehin nach, solange
   // er nicht als sicher gilt. Ganz verschweigen würde dem Benutzer nur die
   // Gelegenheit nehmen, das eine Feld anzutippen.
+  // Entscheidend ist der ABSTAND zum zweitbesten Feld, nicht die Punktzahl.
+  //
+  // Gemessen an gestörten Aufnahmen: Falsche Treffer erreichen durchaus hohe
+  // Punktzahlen — ein zufällig dunkles Feld kann dunkler sein als die Figur.
+  // Was sie nie erreichen, ist ein klarer Vorsprung: Wo die Figur steht, ist
+  // sie konkurrenzlos; wo nur Schatten liegt, gibt es immer ein ähnlich
+  // dunkles Feld daneben.
   const silverConfident =
     !!silverPick &&
-    silverPick.score >= TUNING.silverMinScore * 2.5 &&
-    (!silverRunnerUp || silverPick.score - silverRunnerUp.score >= 0.04);
+    silverPick.score >= TUNING.silverMinConfidentScore &&
+    (!silverRunnerUp || silverPick.score - silverRunnerUp.score >= TUNING.silverMinMargin);
 
   // Überstrahlte Flächen: Dort ist nichts mehr zu holen — weder Figur noch
   // Aufdruck. Besser, der Benutzer dreht das Handy ein paar Grad, als dass

@@ -76,8 +76,25 @@
       const x = (t.cell % SIZE) * u;
       const y = Math.floor(t.cell / SIZE) * u;
       if (t.vortex) {
-        g.fillStyle = '#4a4a4a';
-        shape(g, 'hexagon', x + u / 2, y + u / 2, u * 0.3);
+        // Als Spirale, nicht als Klotz. Das ist kein Schönheitsthema: Ein
+        // flächiger dunkler Fleck sieht aus wie eine dunkle Spielfigur, eine
+        // Spirale mit hellem Karton dazwischen nicht. Mit der falschen Form
+        // prüft der Test eine Schwierigkeit, die es in Wirklichkeit nicht gibt
+        // — und verleitet dazu, gegen ein Gespenst zu optimieren.
+        const cx = x + u / 2;
+        const cy = y + u / 2;
+        g.strokeStyle = '#6a6a72';
+        g.lineWidth = Math.max(1.2, u * 0.07);
+        g.lineCap = 'round';
+        for (let k = 0; k < 4; k++) {
+          g.beginPath();
+          for (let s = 0; s <= 20; s++) {
+            const a = (k * Math.PI) / 2 + (s / 20) * 2.1;
+            const rad = (s / 20) * u * 0.3;
+            g[s ? 'lineTo' : 'moveTo'](cx + Math.cos(a) * rad, cy + Math.sin(a) * rad);
+          }
+          g.stroke();
+        }
         continue;
       }
       g.fillStyle = TARGET_COLORS[t.color];
