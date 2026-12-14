@@ -7,7 +7,7 @@
 // Aufnahme machen — sie löst ja erst aus, wenn das Ergebnis schon vorliegt.
 
 import { LANGS, makeT, detectLang } from './i18n.js';
-import { recognize, toPosition, ROBOT_COLORS, loadBoardSets, boardSets, useProfile, submitLearning } from './recognize.js';
+import { recognize, ROBOT_COLORS, loadBoardSets, useProfile, submitLearning } from './recognize.js';
 import { SIZE } from './vision.js';
 import { drawSymbol, drawGenAILab, roundRect } from './draw-bits.js';
 import * as ai from './ai-scan.js';
